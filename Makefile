@@ -12,7 +12,7 @@ cc-option = $(shell $(CC) $(1) -Werror -x c -c /dev/null -o /dev/null 2>/dev/nul
 # probe and then fail every real build that adds -Werror.
 ld-option = $(shell printf 'int main(void){return 0;}' | $(CC) $(1) -Werror -x c - -o /dev/null 2>/dev/null && echo $(1))
 
-BASE_CFLAGS   := -std=c11 -Iinclude -DRS_VERSION='"$(VERSION)"'
+BASE_CFLAGS   := -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude -DRS_VERSION='"$(VERSION)"'
 WARN_CFLAGS   := -Wall -Wextra -Wshadow -Wvla -Wstrict-prototypes -Wpointer-arith -Wwrite-strings \
                  -Wconversion -Wsign-conversion -Wformat -Wformat-security -Wcast-qual \
                  -Wmissing-prototypes -Wundef
@@ -30,6 +30,11 @@ ALL_CFLAGS    = $(BASE_CFLAGS) $(WARN_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(EXTRA
 
 # Sanitizers replace hardening: FORTIFY conflicts with ASan.
 ASAN_FLAGS := $(BASE_CFLAGS) $(WARN_CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1 $(EXTRA_CFLAGS)
+
+# cmocka is a test-time dependency only; it is never linked into the binary.
+CMOCKA_CFLAGS := $(shell pkg-config --cflags cmocka 2>/dev/null)
+CMOCKA_LIBS   := $(shell pkg-config --libs cmocka 2>/dev/null || echo -lcmocka)
+TEST_CFLAGS   := -Itests $(CMOCKA_CFLAGS)
 
 BUILD      := build
 BIN        := $(BUILD)/repo-status
