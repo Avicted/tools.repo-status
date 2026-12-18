@@ -12,7 +12,7 @@ cc-option = $(shell $(CC) $(1) -Werror -x c -c /dev/null -o /dev/null 2>/dev/nul
 # probe and then fail every real build that adds -Werror.
 ld-option = $(shell printf 'int main(void){return 0;}' | $(CC) $(1) -Werror -x c - -o /dev/null 2>/dev/null && echo $(1))
 
-BASE_CFLAGS   := -pthread -std=c11 -D_XOPEN_SOURCE=700 -Iinclude -DRS_VERSION='"$(VERSION)"'
+BASE_CFLAGS   := -pthread -std=c11 -D_XOPEN_SOURCE=700 -Iinclude -isystem vendor/va_arena -DRS_VERSION='"$(VERSION)"'
 WARN_CFLAGS   := -Wall -Wextra -Wshadow -Wvla -Wstrict-prototypes -Wpointer-arith -Wwrite-strings \
                  -Wconversion -Wsign-conversion -Wformat -Wformat-security -Wcast-qual \
                  -Wmissing-prototypes -Wundef
@@ -56,7 +56,8 @@ BIN        := $(BUILD)/repo-status
 ASAN_BIN   := $(BUILD)/asan-repo-status
 LIB_SRC    := $(filter-out src/main.c,$(wildcard src/*.c))
 BIN_SRC    := src/main.c $(LIB_SRC)
-HEADERS    := $(wildcard include/*.h)
+# the vendored header is a dependency too (it is not ours to warn about: -isystem)
+HEADERS    := $(wildcard include/*.h) $(wildcard vendor/va_arena/*.h)
 TESTS      := $(sort $(patsubst tests/test_%.c,%,$(wildcard tests/test_*.c)))
 TEST_BINS  := $(addprefix $(BUILD)/test_,$(TESTS))
 ASAN_TESTS := $(addprefix $(BUILD)/asan_test_,$(TESTS))

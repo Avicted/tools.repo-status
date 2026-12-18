@@ -9,16 +9,28 @@
 #include <string.h>
 #include <sys/stat.h>
 
+void
+repo_list_init(struct repo_list *list, va_arena_t *arena)
+{
+	*list = (struct repo_list){.arena = arena};
+}
+
 static int
 list_add(struct repo_list *list, const char *path)
 {
-	char **grown = realloc(list->paths, (list->count + 1) * sizeof *grown);
-	if (grown == NULL)
+	if (list->count == list->capacity)
 	{
-		return -1;
+		size_t grown = list->capacity > 0 ? list->capacity * 2 : 64;
+		char **paths =
+			va_arena_realloc(list->arena, list->paths, list->capacity * sizeof *paths, grown * sizeof *paths);
+		if (paths == NULL)
+		{
+			return -1;
+		}
+		list->paths = paths;
+		list->capacity = grown;
 	}
-	list->paths = grown;
-	char *copy = strdup(path);
+	char *copy = va_arena_strdup(list->arena, path);
 	if (copy == NULL)
 	{
 		return -1;
@@ -94,10 +106,8 @@ scan_repos(const char *root, int depth, struct repo_list *list)
 	if (is_repo(norm))
 	{
 		/* a repo named directly gets its real name, not "." or "dir/.." */
-		char *real = realpath(norm, NULL);
-		int rc = list_add(list, real != NULL ? real : norm);
-		free(real);
-		return rc;
+		char real[4096];
+		return list_add(list, realpath(norm, real) != NULL ? real : norm);
 	}
 	return walk(norm, depth, list) == 0 ? 0 : -1;
 }
@@ -119,26 +129,10 @@ repo_list_finish(struct repo_list *list)
 	size_t out = 1;
 	for (size_t i = 1; i < list->count; i++)
 	{
-		if (strcmp(list->paths[i], list->paths[out - 1]) == 0)
-		{
-			free(list->paths[i]);
-		}
-		else
+		if (strcmp(list->paths[i], list->paths[out - 1]) != 0)
 		{
 			list->paths[out++] = list->paths[i];
 		}
 	}
 	list->count = out;
-}
-
-void
-repo_list_free(struct repo_list *list)
-{
-	for (size_t i = 0; i < list->count; i++)
-	{
-		free(list->paths[i]);
-	}
-	free(list->paths);
-	list->paths = NULL;
-	list->count = 0;
 }

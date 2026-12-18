@@ -4,13 +4,20 @@
 #ifndef SCAN_H
 #define SCAN_H
 
+#include "va_arena.h"
+
 #include <stddef.h>
 
 struct repo_list
 {
-	char **paths; /* sorted, no duplicates */
+	char **paths; /* sorted, no duplicates; the list and its strings live in arena */
 	size_t count;
+	size_t capacity;
+	va_arena_t *arena;
 };
+
+void
+repo_list_init(struct repo_list *list, va_arena_t *arena);
 
 /* Finds git working trees at or below root, at most depth directory levels
  * down (depth 1 = root's direct children). A directory holding a .git entry
@@ -23,8 +30,5 @@ scan_repos(const char *root, int depth, struct repo_list *list);
 /* Sorts and removes duplicate paths. */
 void
 repo_list_finish(struct repo_list *list);
-
-void
-repo_list_free(struct repo_list *list);
 
 #endif

@@ -4,6 +4,8 @@
 #ifndef OPTIONS_H
 #define OPTIONS_H
 
+#include "va_arena.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -23,7 +25,7 @@ enum color_mode
 
 struct options
 {
-	const char **dirs; /* points into argv, or at the default root */
+	const char **dirs; /* arena memory; the strings point into argv or the environment */
 	size_t ndirs;
 	int depth;		/* how many directory levels below each DIR to search */
 	bool porcelain; /* stable tab-separated output */
@@ -33,12 +35,9 @@ struct options
 	enum color_mode color;
 };
 
-/* Parses argv into opts (call options_free afterwards). Prints help or the
+/* Parses argv into opts, allocating from arena. Prints help or the
  * version itself and reports whether to continue. */
 enum parse_result
-parse_args(int argc, const char *argv[], struct options *opts);
-
-void
-options_free(struct options *opts);
+parse_args(int argc, const char *argv[], struct options *opts, va_arena_t *arena);
 
 #endif

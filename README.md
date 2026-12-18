@@ -131,4 +131,9 @@ See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
-GPL-3.0-only.
+GPL-3.0-only, see `LICENSE`.
+
+`vendor/va_arena/va_arena.h` is the arena allocator from
+[va_c_libs](https://github.com/Avicted/va_c_libs), copied unchanged, and is licensed under
+MPL-2.0 (`vendor/va_arena/LICENSE`). MPL-2.0 allows combining it with GPL code: that one file
+keeps its own license and the program as a whole is distributed under the GPL.

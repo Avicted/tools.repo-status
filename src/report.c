@@ -340,13 +340,15 @@ put_cell(FILE *out, const char *text, const char *color, size_t pad, bool use_co
 }
 
 void
-report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool color)
+report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool color, va_arena_t *arena)
 {
 	static const char *const heads[COLS] = {"REPO", "BRANCH", "SYNC", "CHANGES", "NOTES"};
 	size_t width[COLS];
-	struct row *table = calloc(n > 0 ? n : 1, sizeof *table);
+	va_arena_temp_t scratch = va_arena_temp_begin(arena);
+	struct row *table = VA_ARENA_PUSH_ARRAY_ZERO(arena, struct row, n);
 	if (table == NULL)
 	{
+		va_arena_temp_end(scratch);
 		return;
 	}
 
@@ -395,5 +397,5 @@ report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool colo
 		}
 		fputc('\n', out);
 	}
-	free(table);
+	va_arena_temp_end(scratch);
 }

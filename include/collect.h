@@ -5,6 +5,7 @@
 #define COLLECT_H
 
 #include "status.h"
+#include "va_arena.h"
 
 #include <stdbool.h>
 
@@ -20,10 +21,12 @@ struct repo_info
 	unsigned unpushed; /* other local branches with unpushed work */
 };
 
-/* Asks git about one repo, fetching its remotes first if fetch is set. Never
- * fails hard: problems set info->error. Safe to call from several threads. */
+/* Asks git about one repo, fetching its remotes first if fetch is set. Never fails hard:
+ * problems, including a NULL or full arena, set info->error. Git's output is allocated from
+ * arena and nothing in info points into it, so the caller may reset the arena right after.
+ * Safe to call from several threads, each with its own arena. */
 void
-collect_repo(const char *path, bool fetch, struct repo_info *info);
+collect_repo(const char *path, bool fetch, struct repo_info *info, va_arena_t *arena);
 
 /* The current branch tracks nothing although the repo has a remote. */
 bool

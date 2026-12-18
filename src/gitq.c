@@ -95,13 +95,14 @@ now_ms(void)
 	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-/* 0 on success, -1 on error or overflow, -2 on timeout. */
+/* 0 on success, -1 on error, overflow or a full arena, -2 on timeout. The buffer grows in place:
+ * it is the arena's most recent allocation while it is being read. */
 static int
-read_all(int fd, int timeout_ms, char **out, size_t *out_len)
+read_all(va_arena_t *arena, int fd, int timeout_ms, char **out, size_t *out_len)
 {
 	size_t cap = 4096, len = 0;
 	long long deadline = timeout_ms > 0 ? now_ms() + timeout_ms : 0;
-	char *buf = malloc(cap);
+	char *buf = va_arena_alloc(arena, cap);
 	if (buf == NULL)
 	{
 		return -1;
@@ -113,14 +114,12 @@ read_all(int fd, int timeout_ms, char **out, size_t *out_len)
 			long long left = deadline - now_ms();
 			if (left <= 0)
 			{
-				free(buf);
 				return -2;
 			}
 			struct pollfd p = {.fd = fd, .events = POLLIN};
 			int ready = poll(&p, 1, left > 1000000 ? 1000000 : (int)left);
 			if (ready < 0 && errno != EINTR)
 			{
-				free(buf);
 				return -1;
 			}
 			if (ready <= 0)
@@ -130,14 +129,13 @@ read_all(int fd, int timeout_ms, char **out, size_t *out_len)
 		}
 		if (len + 1 >= cap)
 		{
-			cap *= 2;
-			char *grown = realloc(buf, cap);
+			char *grown = va_arena_realloc(arena, buf, cap, cap * 2);
 			if (grown == NULL)
 			{
-				free(buf);
 				return -1;
 			}
 			buf = grown;
+			cap *= 2;
 		}
 		ssize_t got = read(fd, buf + len, cap - len - 1);
 		if (got < 0 && errno == EINTR)
@@ -146,7 +144,6 @@ read_all(int fd, int timeout_ms, char **out, size_t *out_len)
 		}
 		if (got < 0 || (got > 0 && len + (size_t)got > GITQ_MAX_OUT))
 		{
-			free(buf);
 			return -1;
 		}
 		if (got == 0)
@@ -162,14 +159,14 @@ read_all(int fd, int timeout_ms, char **out, size_t *out_len)
 }
 
 static int
-spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid, int *slot)
+spawn_git(va_arena_t *arena, const char *repo, const char *const *args, int *read_fd, pid_t *pid, int *slot)
 {
 	size_t nargs = 0;
 	while (args[nargs] != NULL)
 	{
 		nargs++;
 	}
-	const char **argv = malloc((nargs + 4) * sizeof *argv);
+	const char **argv = VA_ARENA_PUSH_ARRAY(arena, const char *, nargs + 4);
 	if (argv == NULL)
 	{
 		return -1;
@@ -223,21 +220,23 @@ spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid, i
 	}
 	pthread_mutex_unlock(&spawn_lock);
 	pthread_sigmask(SIG_SETMASK, &previous, NULL);
-	free(argv);
 	return rc;
 }
 
 int
-gitq_run_timeout(const char *repo, const char *const *args, int timeout_ms, char **out, size_t *out_len)
+gitq_run_timeout(va_arena_t *arena, const char *repo, const char *const *args, int timeout_ms, char **out,
+				 size_t *out_len)
 {
 	int fd, slot = -1;
 	pid_t pid;
-	if (spawn_git(repo, args, &fd, &pid, &slot) != 0)
+	*out = NULL;
+	*out_len = 0;
+	if (spawn_git(arena, repo, args, &fd, &pid, &slot) != 0)
 	{
 		return -1;
 	}
 
-	int rc = read_all(fd, timeout_ms, out, out_len);
+	int rc = read_all(arena, fd, timeout_ms, out, out_len);
 	close(fd);
 	if (rc != 0)
 	{
@@ -250,34 +249,26 @@ gitq_run_timeout(const char *repo, const char *const *args, int timeout_ms, char
 		if (errno != EINTR)
 		{
 			track_clear(slot);
-			if (rc == 0)
-			{
-				free(*out);
-			}
+			*out = NULL;
 			return -1;
 		}
 	}
 	track_clear(slot);
-	if (rc != 0)
+	if (rc != 0 || !WIFEXITED(wstatus))
 	{
-		return -1;
-	}
-	if (!WIFEXITED(wstatus))
-	{
-		free(*out);
+		*out = NULL;
 		return -1;
 	}
 	int status = WEXITSTATUS(wstatus);
 	if (status != 0)
 	{
-		free(*out);
 		*out = NULL;
 	}
 	return status;
 }
 
 int
-gitq_run(const char *repo, const char *const *args, char **out, size_t *out_len)
+gitq_run(va_arena_t *arena, const char *repo, const char *const *args, char **out, size_t *out_len)
 {
-	return gitq_run_timeout(repo, args, 0, out, out_len);
+	return gitq_run_timeout(arena, repo, args, 0, out, out_len);
 }

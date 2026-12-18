@@ -6,6 +6,7 @@
 
 #include "collect.h"
 #include "options.h"
+#include "va_arena.h"
 
 #include <stdio.h>
 
@@ -21,9 +22,10 @@ report_use_color(enum color_mode mode);
 void
 report_porcelain(FILE *out, const struct repo_info *info);
 
-/* Aligned table of the given repos, then nothing else. Names that come from
+/* Aligned table of the given repos, then nothing else. Scratch memory comes from arena and is
+ * given back before returning. Names that come from
  * the file system or from git have control characters replaced by '?'. */
 void
-report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool color);
+report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool color, va_arena_t *arena);
 
 #endif

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * SPDX-FileCopyrightText: 2026 Victor Anderssén */
 
+#include "arena.h"
 #include "collect.h"
 #include "gitq.h"
 #include "options.h"
@@ -11,23 +12,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int
-main(int argc, const char *argv[])
+static int
+run(int argc, const char *argv[], va_arena_t *arena)
 {
 	struct options opts;
-	switch (parse_args(argc, argv, &opts))
+	switch (parse_args(argc, argv, &opts, arena))
 	{
 	case OPTS_EXIT_OK:
-		options_free(&opts);
 		return 0;
 	case OPTS_EXIT_USAGE:
-		options_free(&opts);
 		return 2;
 	case OPTS_RUN:
 		break;
 	}
 
-	struct repo_list list = {0};
+	struct repo_list list;
+	repo_list_init(&list, arena);
 	int rc = 0;
 	for (size_t i = 0; i < opts.ndirs; i++)
 	{
@@ -40,18 +40,14 @@ main(int argc, const char *argv[])
 	repo_list_finish(&list);
 
 	gitq_init();
-	struct repo_info *infos = calloc(list.count > 0 ? list.count : 1, sizeof *infos);
-	const struct repo_info **shown = calloc(list.count > 0 ? list.count : 1, sizeof *shown);
+	struct repo_info *infos = VA_ARENA_PUSH_ARRAY_ZERO(arena, struct repo_info, list.count);
+	const struct repo_info **shown = VA_ARENA_PUSH_ARRAY(arena, const struct repo_info *, list.count);
 	if (infos == NULL || shown == NULL)
 	{
 		fputs("repo-status: out of memory\n", stderr);
-		free(infos);
-		free(shown);
-		repo_list_free(&list);
-		options_free(&opts);
 		return 2;
 	}
-	collect_all((const char *const *)list.paths, list.count, opts.fetch, opts.jobs, infos);
+	collect_all(arena, (const char *const *)list.paths, list.count, opts.fetch, opts.jobs, infos);
 
 	size_t attention = 0, nshown = 0;
 	for (size_t i = 0; i < list.count; i++)
@@ -75,7 +71,7 @@ main(int argc, const char *argv[])
 	{
 		if (nshown > 0)
 		{
-			report_table(stdout, shown, nshown, report_use_color(opts.color));
+			report_table(stdout, shown, nshown, report_use_color(opts.color), arena);
 			putchar('\n');
 		}
 		if (attention == 0)
@@ -88,10 +84,6 @@ main(int argc, const char *argv[])
 		}
 	}
 
-	free(shown);
-	free(infos);
-	repo_list_free(&list);
-	options_free(&opts);
 	if (fflush(stdout) != 0)
 	{
 		return 2;
@@ -101,4 +93,22 @@ main(int argc, const char *argv[])
 		return rc;
 	}
 	return attention > 0 ? 1 : 0;
+}
+
+/* Everything the program allocates lives in one arena (git's output, per thread, in
+ * the pool's own), released when it ends. */
+#define MAIN_RESERVE ((size_t)1024 * 1024 * 1024)
+
+int
+main(int argc, const char *argv[])
+{
+	va_arena_t *arena = arena_new(MAIN_RESERVE);
+	if (arena == NULL)
+	{
+		fputs("repo-status: out of memory\n", stderr);
+		return 2;
+	}
+	int rc = run(argc, argv, arena);
+	va_arena_destroy(&arena);
+	return rc;
 }

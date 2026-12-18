@@ -10,6 +10,8 @@
 # from the system package.
 default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
+# Vendored code is upstream's: its formatting, whitespace and warnings are not ours to change.
+exclude: ^vendor/
 
 repos:
   # General hygiene.

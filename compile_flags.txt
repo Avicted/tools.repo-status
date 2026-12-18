@@ -1,4 +1,5 @@
 -Iinclude
+-isystemvendor/va_arena
 -Itests
 -Wall
 -Wextra

@@ -46,11 +46,11 @@ parse_int(const char *s, int min, int max, int *out)
 }
 
 enum parse_result
-parse_args(int argc, const char *argv[], struct options *opts)
+parse_args(int argc, const char *argv[], struct options *opts, va_arena_t *arena)
 {
 	memset(opts, 0, sizeof *opts);
 	opts->depth = 1;
-	opts->dirs = malloc((size_t)(argc > 0 ? argc : 1) * sizeof *opts->dirs);
+	opts->dirs = VA_ARENA_PUSH_ARRAY(arena, const char *, (size_t)(argc > 0 ? argc : 1));
 	if (opts->dirs == NULL)
 	{
 		fputs("repo-status: out of memory\n", stderr);
@@ -143,11 +143,4 @@ parse_args(int argc, const char *argv[], struct options *opts)
 		opts->dirs[opts->ndirs++] = (root != NULL && root[0] != '\0') ? root : ".";
 	}
 	return OPTS_RUN;
-}
-
-void
-options_free(struct options *opts)
-{
-	free(opts->dirs);
-	opts->dirs = NULL;
 }

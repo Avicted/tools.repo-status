@@ -3,6 +3,7 @@
 
 #include "collect.h"
 
+#include "arena.h"
 #include "gitq.h"
 #include "refs.h"
 
@@ -30,7 +31,7 @@ count_lines(const char *data, size_t len)
  * added to whatever ssh command the repository is already set up to use (core.sshCommand), so a
  * per-repo key keeps working. An ssh command chosen through the environment is left alone. */
 static bool
-fetch_remotes(const char *path)
+fetch_remotes(va_arena_t *arena, const char *path)
 {
 	const char *args[8] = {"fetch", "--all", "--prune", "--quiet", NULL};
 	char opt[1100];
@@ -40,7 +41,7 @@ fetch_remotes(const char *path)
 	if (getenv("GIT_SSH_COMMAND") == NULL && getenv("GIT_SSH") == NULL)
 	{
 		static const char *const get_args[] = {"config", "--get", "core.sshCommand", NULL};
-		int rc = gitq_run(path, get_args, &out, &len);
+		int rc = gitq_run(arena, path, get_args, &out, &len);
 		while (rc == 0 && len > 0 && (out[len - 1] == '\n' || out[len - 1] == ' '))
 		{
 			out[--len] = '\0';
@@ -54,17 +55,15 @@ fetch_remotes(const char *path)
 			memcpy(args, batched, sizeof batched);
 			args[1] = opt;
 		}
-		free(out);
 		out = NULL;
 	}
 
-	bool ok = gitq_run_timeout(path, args, FETCH_TIMEOUT_MS, &out, &len) == 0;
-	free(out);
+	bool ok = gitq_run_timeout(arena, path, args, FETCH_TIMEOUT_MS, &out, &len) == 0;
 	return ok;
 }
 
 void
-collect_repo(const char *path, bool fetch, struct repo_info *info)
+collect_repo(const char *path, bool fetch, struct repo_info *info, va_arena_t *arena)
 {
 	static const char *const status_args[] = {"status", "--porcelain=v2",			"--branch",
 											  "-z",		"--untracked-files=normal", NULL};
@@ -80,48 +79,49 @@ collect_repo(const char *path, bool fetch, struct repo_info *info)
 	info->path = path;
 	const char *slash = strrchr(path, '/');
 	info->name = (slash != NULL && slash[1] != '\0') ? slash + 1 : path;
+	if (arena == NULL)
+	{
+		info->error = true;
+		return;
+	}
 
-	if (gitq_run(path, remote_args, &out, &len) != 0)
+	if (gitq_run(arena, path, remote_args, &out, &len) != 0)
 	{
 		info->error = true;
 		return;
 	}
 	info->has_remote = len > 0;
-	free(out);
 
 	if (fetch && info->has_remote)
 	{
-		info->fetch_failed = !fetch_remotes(path);
+		info->fetch_failed = !fetch_remotes(arena, path);
 	}
 
-	if (gitq_run(path, status_args, &out, &len) != 0)
+	if (gitq_run(arena, path, status_args, &out, &len) != 0)
 	{
 		info->error = true;
 		return;
 	}
 	int bad = status_parse(out, len, &info->st);
-	free(out);
 	if (bad != 0)
 	{
 		info->error = true;
 		return;
 	}
 
-	if (gitq_run(path, stash_args, &out, &len) != 0)
+	if (gitq_run(arena, path, stash_args, &out, &len) != 0)
 	{
 		info->error = true;
 		return;
 	}
 	info->stash = count_lines(out, len);
-	free(out);
 
-	if (gitq_run(path, refs_args, &out, &len) != 0)
+	if (gitq_run(arena, path, refs_args, &out, &len) != 0)
 	{
 		info->error = true;
 		return;
 	}
 	info->unpushed = info->has_remote ? refs_count_unpushed(out, info->st.branch) : 0;
-	free(out);
 }
 
 bool

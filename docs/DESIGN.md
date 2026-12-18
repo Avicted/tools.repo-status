@@ -20,6 +20,23 @@ config). The cost is one process per question; the thread pool pays for it.
 | `src/report.c` | porcelain rows and the table |
 | `src/options.c`, `src/main.c` | arguments and glue |
 
+## Memory
+
+There is no `malloc` or `free` in this repository's own code; memory comes from the vendored
+[`va_arena`](../vendor/va_arena/README.md) allocator, which is **not thread-safe**. So:
+
+- **One arena for the whole run** (`main.c`): the options, the list of repos, the result array and
+  the table's scratch space. It is released in one call when the program ends.
+- **One arena per worker thread** (`pool.c`): git's output. `gitq_run` allocates the output buffer
+  there, so no caller frees anything, and the worker resets the arena after each repo. Nothing in
+  `struct repo_info` points into it, which is what makes that safe; the unit and ASan tests would
+  catch a pointer that did, because ASan poisons the reset memory.
+- Both are *reserved* arenas: address space is claimed up front and committed page by page, and
+  the memory never moves, so the output buffer grows in place with no copying. `arena_new` asks for
+  less when the system refuses (a tight `ulimit -v`), and a worker that cannot get any arena leaves
+  its share to the others.
+- A full arena is an ordinary failure: git's output is dropped and the repo reports `error`.
+
 ## Per repo
 
 Up to five git calls: `remote`, `fetch` (only with `--fetch`), `status`,
