@@ -13,6 +13,27 @@
 #include <stdlib.h>
 
 static int
+run(int argc, const char *argv[], va_arena_t *arena);
+
+/* Everything the program allocates lives in one arena (git's output, per thread, in
+ * the pool's own), released when it ends. */
+#define MAIN_RESERVE ((size_t)1024 * 1024 * 1024)
+
+int
+main(int argc, const char *argv[])
+{
+	va_arena_t *arena = arena_new(MAIN_RESERVE);
+	if (arena == NULL)
+	{
+		fputs("repo-status: out of memory\n", stderr);
+		return 2;
+	}
+	int return_code = run(argc, argv, arena);
+	va_arena_destroy(&arena);
+	return return_code;
+}
+
+static int
 run(int argc, const char *argv[], va_arena_t *arena)
 {
 	struct options opts;
@@ -28,13 +49,13 @@ run(int argc, const char *argv[], va_arena_t *arena)
 
 	struct repo_list list;
 	repo_list_init(&list, arena);
-	int rc = 0;
+	int return_code = 0;
 	for (size_t i = 0; i < opts.ndirs; i++)
 	{
 		if (scan_repos(opts.dirs[i], opts.depth, &list) != 0)
 		{
 			fprintf(stderr, "repo-status: cannot read '%s'\n", opts.dirs[i]);
-			rc = 2;
+			return_code = 2;
 		}
 	}
 	repo_list_finish(&list);
@@ -88,27 +109,9 @@ run(int argc, const char *argv[], va_arena_t *arena)
 	{
 		return 2;
 	}
-	if (rc != 0)
+	if (return_code != 0)
 	{
-		return rc;
+		return return_code;
 	}
 	return attention > 0 ? 1 : 0;
-}
-
-/* Everything the program allocates lives in one arena (git's output, per thread, in
- * the pool's own), released when it ends. */
-#define MAIN_RESERVE ((size_t)1024 * 1024 * 1024)
-
-int
-main(int argc, const char *argv[])
-{
-	va_arena_t *arena = arena_new(MAIN_RESERVE);
-	if (arena == NULL)
-	{
-		fputs("repo-status: out of memory\n", stderr);
-		return 2;
-	}
-	int rc = run(argc, argv, arena);
-	va_arena_destroy(&arena);
-	return rc;
 }
