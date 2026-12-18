@@ -5,26 +5,48 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
-static size_t
-args_count(const char *const *args)
+extern char **environ;
+
+/* A pipe's write end must not leak into a git another thread spawns at the
+ * same moment, or this thread would not see end-of-file until that one exits.
+ * Creating the pipe and spawning under one lock closes that window. */
+static pthread_mutex_t spawn_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void
+gitq_init(bool batch_ssh)
 {
-	size_t n = 0;
-	while (args[n] != NULL)
+	setenv("GIT_TERMINAL_PROMPT", "0", 1);
+	setenv("GIT_OPTIONAL_LOCKS", "0", 1);
+	if (batch_ssh)
 	{
-		n++;
+		setenv("GIT_SSH_COMMAND", "ssh -o BatchMode=yes", 0);
 	}
-	return n;
 }
 
+static long long
+now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* 0 on success, -1 on error or overflow, -2 on timeout. */
 static int
-read_all(int fd, char **out, size_t *out_len)
+read_all(int fd, int timeout_ms, char **out, size_t *out_len)
 {
 	size_t cap = 4096, len = 0;
+	long long deadline = timeout_ms > 0 ? now_ms() + timeout_ms : 0;
 	char *buf = malloc(cap);
 	if (buf == NULL)
 	{
@@ -32,6 +54,26 @@ read_all(int fd, char **out, size_t *out_len)
 	}
 	for (;;)
 	{
+		if (deadline != 0)
+		{
+			long long left = deadline - now_ms();
+			if (left <= 0)
+			{
+				free(buf);
+				return -2;
+			}
+			struct pollfd p = {.fd = fd, .events = POLLIN};
+			int ready = poll(&p, 1, left > 1000000 ? 1000000 : (int)left);
+			if (ready < 0 && errno != EINTR)
+			{
+				free(buf);
+				return -1;
+			}
+			if (ready <= 0)
+			{
+				continue;
+			}
+		}
 		if (len + 1 >= cap)
 		{
 			cap *= 2;
@@ -65,11 +107,14 @@ read_all(int fd, char **out, size_t *out_len)
 	return 0;
 }
 
-int
-gitq_run(const char *repo, const char *const *args, char **out, size_t *out_len)
+static int
+spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid)
 {
-	int fds[2];
-	size_t nargs = args_count(args);
+	size_t nargs = 0;
+	while (args[nargs] != NULL)
+	{
+		nargs++;
+	}
 	const char **argv = malloc((nargs + 4) * sizeof *argv);
 	if (argv == NULL)
 	{
@@ -80,40 +125,58 @@ gitq_run(const char *repo, const char *const *args, char **out, size_t *out_len)
 	argv[2] = repo;
 	memcpy(argv + 3, args, (nargs + 1) * sizeof *argv);
 
-	if (pipe(fds) != 0)
-	{
-		free(argv);
-		return -1;
-	}
-	pid_t pid = fork();
-	if (pid < 0)
-	{
-		close(fds[0]);
-		close(fds[1]);
-		free(argv);
-		return -1;
-	}
-	if (pid == 0)
-	{
-		int devnull = open("/dev/null", O_RDWR);
-		dup2(fds[1], STDOUT_FILENO);
-		if (devnull >= 0)
-		{
-			dup2(devnull, STDIN_FILENO);
-			dup2(devnull, STDERR_FILENO);
-		}
-		close(fds[0]);
-		close(fds[1]);
-		setenv("GIT_TERMINAL_PROMPT", "0", 1);
-		setenv("GIT_OPTIONAL_LOCKS", "0", 1);
-		execvp("git", (char *const *)(void *)argv);
-		_exit(127);
-	}
-	close(fds[1]);
-	free(argv);
+	int rc = -1;
+	int fds[2];
+	posix_spawn_file_actions_t fa;
+	posix_spawnattr_t attr;
 
-	int rc = read_all(fds[0], out, out_len);
-	close(fds[0]);
+	pthread_mutex_lock(&spawn_lock);
+	if (pipe(fds) == 0)
+	{
+		fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+		fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+		posix_spawn_file_actions_init(&fa);
+		posix_spawnattr_init(&attr);
+		posix_spawn_file_actions_adddup2(&fa, fds[1], STDOUT_FILENO);
+		posix_spawn_file_actions_addopen(&fa, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+		posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+		/* its own process group, so a timeout can kill ssh and hooks too */
+		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+		posix_spawnattr_setpgroup(&attr, 0);
+		if (posix_spawnp(pid, "git", &fa, &attr, (char *const *)(void *)argv, environ) == 0)
+		{
+			*read_fd = fds[0];
+			rc = 0;
+		}
+		else
+		{
+			close(fds[0]);
+		}
+		close(fds[1]);
+		posix_spawn_file_actions_destroy(&fa);
+		posix_spawnattr_destroy(&attr);
+	}
+	pthread_mutex_unlock(&spawn_lock);
+	free(argv);
+	return rc;
+}
+
+int
+gitq_run_timeout(const char *repo, const char *const *args, int timeout_ms, char **out, size_t *out_len)
+{
+	int fd;
+	pid_t pid;
+	if (spawn_git(repo, args, &fd, &pid) != 0)
+	{
+		return -1;
+	}
+
+	int rc = read_all(fd, timeout_ms, out, out_len);
+	close(fd);
+	if (rc != 0)
+	{
+		kill(-pid, SIGKILL);
+	}
 
 	int wstatus;
 	while (waitpid(pid, &wstatus, 0) < 0)
@@ -127,13 +190,26 @@ gitq_run(const char *repo, const char *const *args, char **out, size_t *out_len)
 			return -1;
 		}
 	}
-	if (rc != 0 || !WIFEXITED(wstatus) || WEXITSTATUS(wstatus) == 127)
+	if (rc != 0)
 	{
-		if (rc == 0)
-		{
-			free(*out);
-		}
 		return -1;
 	}
-	return WEXITSTATUS(wstatus);
+	if (!WIFEXITED(wstatus))
+	{
+		free(*out);
+		return -1;
+	}
+	int status = WEXITSTATUS(wstatus);
+	if (status != 0)
+	{
+		free(*out);
+		*out = NULL;
+	}
+	return status;
+}
+
+int
+gitq_run(const char *repo, const char *const *args, char **out, size_t *out_len)
+{
+	return gitq_run_timeout(repo, args, 0, out, out_len);
 }

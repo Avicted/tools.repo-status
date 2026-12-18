@@ -9,6 +9,7 @@
 #include <string.h>
 
 #define MAX_DEPTH 8
+#define MAX_JOBS 64
 
 static void
 print_help(FILE *out)
@@ -20,6 +21,10 @@ print_help(FILE *out)
 	      "\n"
 	      "      --all        also list repos that need no attention\n"
 	      "      --depth N    search N directory levels below DIR (default 1, max 8)\n"
+	      "      --fetch      run git fetch --all --prune on every repo with a remote first\n"
+	      "                   (30 s limit each; never prompts)\n"
+	      "  -j, --jobs N     examine N repos at once (default: one per CPU, max 64)\n"
+	      "      --color=WHEN auto, always or never (default auto; NO_COLOR is honored)\n"
 	      "      --porcelain  stable tab-separated output for scripts\n"
 	      "  -h, --help       show this help\n"
 	      "      --version    show the version\n",
@@ -27,12 +32,12 @@ print_help(FILE *out)
 }
 
 static bool
-parse_depth(const char *s, int *out)
+parse_int(const char *s, int min, int max, int *out)
 {
 	char *end;
 	errno = 0;
 	long v = strtol(s, &end, 10);
-	if (errno != 0 || end == s || *end != '\0' || v < 1 || v > MAX_DEPTH)
+	if (errno != 0 || end == s || *end != '\0' || v < min || v > max)
 	{
 		return false;
 	}
@@ -84,9 +89,42 @@ parse_args(int argc, const char *argv[], struct options *opts)
 		}
 		else if (strcmp(a, "--depth") == 0)
 		{
-			if (i + 1 >= argc || !parse_depth(argv[++i], &opts->depth))
+			if (i + 1 >= argc || !parse_int(argv[++i], 1, MAX_DEPTH, &opts->depth))
 			{
 				fputs("repo-status: --depth needs a number from 1 to 8\n", stderr);
+				return OPTS_EXIT_USAGE;
+			}
+		}
+		else if (strcmp(a, "--fetch") == 0)
+		{
+			opts->fetch = true;
+		}
+		else if (strcmp(a, "-j") == 0 || strcmp(a, "--jobs") == 0 || strncmp(a, "-j", 2) == 0)
+		{
+			const char *value = a[1] == 'j' && a[2] != '\0' ? a + 2 : (i + 1 < argc ? argv[++i] : "");
+			if (!parse_int(value, 1, MAX_JOBS, &opts->jobs))
+			{
+				fputs("repo-status: --jobs needs a number from 1 to 64\n", stderr);
+				return OPTS_EXIT_USAGE;
+			}
+		}
+		else if (strncmp(a, "--color=", 8) == 0)
+		{
+			if (strcmp(a + 8, "auto") == 0)
+			{
+				opts->color = COLOR_AUTO;
+			}
+			else if (strcmp(a + 8, "always") == 0)
+			{
+				opts->color = COLOR_ALWAYS;
+			}
+			else if (strcmp(a + 8, "never") == 0)
+			{
+				opts->color = COLOR_NEVER;
+			}
+			else
+			{
+				fputs("repo-status: --color takes auto, always or never\n", stderr);
 				return OPTS_EXIT_USAGE;
 			}
 		}

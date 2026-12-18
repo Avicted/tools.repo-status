@@ -97,6 +97,62 @@ check exit-bad-depth $? 2
 check direct-repo "$("$bin" --porcelain --all "$tmp/fx/dirty" 2>/dev/null | cut -f1)" dirty
 check env-root "$(REPO_STATUS_ROOT="$tmp/fx" "$bin" --porcelain 2>/dev/null | head -1 | cut -f1)" ahead
 
+# --- table, color, sanitizing, jobs ---------------------------------------
+table=$("$bin" --color=never "$tmp/fx" 2>/dev/null)
+check table-header "$(printf '%s\n' "$table" | head -1)" "$(printf '%s\n' "$table" | head -1 | sed 's/ *$//')"
+printf '%s\n' "$table" | head -1 | grep -q '^REPO  *BRANCH  *SYNC  *CHANGES  *NOTES$' || { echo "FAIL table-header-text"; fail=1; }
+printf '%s\n' "$table" | grep -q '^dirty  *main  *~1$' || { echo "FAIL table-dirty-row"; fail=1; }
+printf '%s\n' "$table" | grep -q '^ahead  *main  *↑1$' || { echo "FAIL table-ahead-row"; fail=1; }
+printf '%s\n' "$table" | grep -q '^behind  *main  *↓1$' || { echo "FAIL table-behind-row"; fail=1; }
+printf '%s\n' "$table" | grep -q '^detached  *(detached)' || { echo "FAIL table-detached-row"; fail=1; }
+printf '%s\n' "$table" | grep -q ' $' && { echo "FAIL table-trailing-space"; fail=1; }
+printf '%s\n' "$table" | grep -q '^clean ' && { echo "FAIL table-shows-clean"; fail=1; }
+printf '%s\n' "$table" | grep -q '^12 repos scanned, 8 need attention$' || { echo "FAIL table-summary: $(printf '%s\n' "$table" | tail -1)"; fail=1; }
+check summary-clean "$("$bin" --color=never "$tmp/tidy" 2>/dev/null)" "1 repos scanned, all clean"
+
+esc=$(printf '\033')
+"$bin" --color=always "$tmp/fx" 2>/dev/null | grep -q "$esc\[" || { echo "FAIL color-always"; fail=1; }
+"$bin" --color=never "$tmp/fx" 2>/dev/null | grep -q "$esc" && { echo "FAIL color-never"; fail=1; }
+"$bin" "$tmp/fx" 2>/dev/null | grep -q "$esc" && { echo "FAIL color-auto-pipe"; fail=1; }
+"$bin" --color=maybe >/dev/null 2>&1
+check exit-bad-color $? 2
+
+# names from the file system never reach the terminal raw
+mkdir "$tmp/hostile"
+hostile=$(printf 'x\033[31mred\ty')
+g init "$tmp/hostile/$hostile"
+echo u >"$tmp/hostile/$hostile/u"
+check sanitized-table "$("$bin" --color=never "$tmp/hostile" 2>/dev/null | grep -c "$esc")" 0
+check sanitized-porcelain "$("$bin" --porcelain "$tmp/hostile" 2>/dev/null | cut -f1)" "x?[31mred?y"
+check sanitized-fields "$("$bin" --porcelain "$tmp/hostile" 2>/dev/null | awk -F'\t' '{print NF}')" 11
+
+# same answers for any number of jobs
+one=$("$bin" -j 1 --porcelain --all "$tmp/fx" 2>/dev/null)
+many=$("$bin" -j8 --porcelain --all "$tmp/fx" 2>/dev/null)
+check jobs-agree "$many" "$one"
+"$bin" -j 0 >/dev/null 2>&1
+check exit-bad-jobs $? 2
+check jobs-long "$("$bin" --jobs 2 --porcelain --all "$tmp/fx/clean" 2>/dev/null | cut -f1)" clean
+
+# --- --fetch ----------------------------------------------------------------
+mkdir "$tmp/ff"
+g init --bare "$tmp/ff/remote.git"
+g clone "$tmp/ff/remote.git" "$tmp/ff-seed"
+(cd "$tmp/ff-seed" && echo 1 >f && g add f && g commit -m one && g push -u origin main)
+g clone "$tmp/ff/remote.git" "$tmp/ff/stale"
+mkdir "$tmp/ffbad"
+g clone "$tmp/ff/remote.git" "$tmp/ffbad/broken"
+(cd "$tmp/ffbad/broken" && g remote set-url origin "$tmp/does-not-exist.git")
+(cd "$tmp/ff-seed" && echo 2 >g && g add g && g commit -m two && g push)
+
+check no-fetch-stale "$("$bin" --porcelain --all "$tmp/ff" 2>/dev/null | cut -f4)" 0
+check fetch-updates "$("$bin" --fetch --porcelain --all "$tmp/ff" 2>/dev/null | cut -f4)" 1
+"$bin" --fetch --porcelain --all "$tmp/ff" >/dev/null 2>&1
+check fetch-exit-behind $? 1
+check fetch-failed-flag "$("$bin" --fetch --porcelain --all "$tmp/ffbad" 2>/dev/null | cut -f11)" fetch-failed
+"$bin" --fetch --porcelain "$tmp/ffbad" >/dev/null 2>&1
+check fetch-failed-not-attention $? 0
+
 cd / || exit 1
 
 [ "$fail" -eq 0 ] && echo "cli: OK"

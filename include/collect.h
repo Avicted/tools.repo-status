@@ -15,12 +15,17 @@ struct repo_info
 	struct repo_status st;
 	bool error;          /* git failed; the other fields are not meaningful */
 	bool has_remote;     /* at least one remote configured */
+	bool fetch_failed;   /* --fetch failed or timed out; sync counts may be stale */
 	unsigned stash;      /* stash entries */
 	unsigned unpushed;   /* other local branches with unpushed work */
 };
 
-/* Asks git about one repo. Never fails hard: problems set info->error. */
-void collect_repo(const char *path, struct repo_info *info);
+/* Asks git about one repo, fetching its remotes first if fetch is set. Never
+ * fails hard: problems set info->error. Safe to call from several threads. */
+void collect_repo(const char *path, bool fetch, struct repo_info *info);
+
+/* The current branch tracks nothing although the repo has a remote. */
+bool repo_no_upstream(const struct repo_info *info);
 
 /* Whether the repo has anything worth looking at: errors, local changes,
  * stashes, commits to push or pull, unpushed branches, a detached HEAD, a
