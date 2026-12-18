@@ -48,7 +48,7 @@ ASAN_TESTS := $(addprefix $(BUILD)/asan_test_,$(TESTS))
 
 .DEFAULT_GOAL := build
 
-.PHONY: build test test-asan clean
+.PHONY: build test test-asan install uninstall clean
 
 build: $(BIN)
 
@@ -75,6 +75,16 @@ test: $(TEST_BINS) $(BIN)
 test-asan: $(ASAN_TESTS) $(ASAN_BIN)
 	@for t in $(ASAN_TESTS); do $(ASAN_ENV) "$$t" || exit 1; done
 	@$(ASAN_ENV) ./tests/cli.sh $(ASAN_BIN)
+
+# make install [PREFIX=~/.local] [DESTDIR=staging-dir]
+PREFIX ?= /usr/local
+
+install: $(BIN)
+	install -d $(DESTDIR)$(PREFIX)/bin
+	install -m 0755 $(BIN) $(DESTDIR)$(PREFIX)/bin/repo-status
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/repo-status
 
 clean:
 	@rm -rf $(BUILD)
