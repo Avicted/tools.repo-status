@@ -33,9 +33,10 @@ test_reserve_shrinks_instead_of_failing(void **state)
 	/* far more address space than any system grants: it must ask for less, not give up */
 	va_arena_t *arena = arena_new(SIZE_MAX / 4);
 	assert_non_null(arena);
-	void *block = va_arena_alloc(arena, 1024 * 1024);
+	const size_t one_mib = (size_t)1024 * 1024;
+	void *block = va_arena_alloc(arena, one_mib);
 	assert_non_null(block);
-	memset(block, 0xAB, 1024 * 1024);
+	memset(block, 0xAB, one_mib);
 	va_arena_destroy(&arena);
 }
 

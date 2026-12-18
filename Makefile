@@ -118,10 +118,10 @@ test-asan: $(ASAN_TESTS) $(ASAN_BIN)
 format:
 	prek run clang-format --all-files || prek run clang-format --all-files
 
-## analyze@Quality: clang-tidy over src/ and include/ (bug-finding checks, see .clang-tidy)
+## analyze@Quality: clang-tidy over src/, include/ and tests/ (bug-finding checks, see .clang-tidy)
 .PHONY: analyze
 analyze:
-	clang-tidy --quiet $(BIN_SRC)
+	clang-tidy --quiet $(BIN_SRC) $(wildcard tests/test_*.c)
 
 ## lint@Quality: run every pre-commit hook on every file
 .PHONY: lint

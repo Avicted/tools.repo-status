@@ -12,6 +12,7 @@
 #include "arena.h"
 #include "scan.h"
 
+#include <ftw.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -60,14 +61,22 @@ setup(void **state)
 	return 0;
 }
 
+/* nftw hands over contents before their directory (FTW_DEPTH), so remove() finds each one empty. */
+static int
+remove_entry(const char *path, const struct stat *info, int type, struct FTW *position)
+{
+	(void)info;
+	(void)type;
+	(void)position;
+	return remove(path);
+}
+
 static int
 teardown(void **state)
 {
 	(void)state;
 	va_arena_destroy(&arena);
-	char cmd[300];
-	snprintf(cmd, sizeof cmd, "rm -rf '%s'", root);
-	return system(cmd);
+	return nftw(root, remove_entry, 16, FTW_DEPTH | FTW_PHYS);
 }
 
 static void
