@@ -39,6 +39,10 @@ worker(void *arg)
 void
 collect_all(const char *const *paths, size_t n, bool fetch, int jobs, struct repo_info *infos)
 {
+	if (n == 0)
+	{
+		return;
+	}
 	if (jobs <= 0)
 	{
 		long cpus = sysconf(_SC_NPROCESSORS_ONLN);

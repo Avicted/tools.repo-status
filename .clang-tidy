@@ -1,0 +1,38 @@
+# Checks for `make analyze` and for clangd: the bug-finding families only. The readability-*
+# style checks are off; formatting belongs to clang-format.
+#
+# The C++-only families are off: this is C.
+#
+# insecureAPI.DeprecatedOrUnsafeBufferHandling wants the C11 Annex K `_s` functions, which
+# neither glibc nor musl implements, so there is nothing to migrate to. cert-err33-c wants every
+# fprintf/puts/fputs return value checked; the program's verdict is its exit code and main
+# checks fflush(stdout) once at the end, so a failed write to stderr cannot change it.
+#
+# easily-swappable-parameters fires on any two adjacent same-typed parameters, which in C is most
+# functions. assignment-in-if-condition rejects the `(e = readdir(d)) != NULL` idiom, whose
+# explicit != NULL already makes the intent unambiguous. performance-enum-size: C cannot choose
+# an enum's base type, so there is nothing to act on.
+# multi-level-implicit-pointer-conversion flags free(), realloc() and qsort() on a char ** (a
+# list of strings), which is how C spells them. misc-no-recursion: scan.c's walk() recurses once
+# per directory level and --depth caps that at 8.
+Checks: >
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  -misc-include-cleaner,
+  -llvmlibc-*,
+  -cppcoreguidelines-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -cert-err33-c,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-assignment-in-if-condition,
+  -performance-enum-size,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -misc-no-recursion
+
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'include/.*\.h$'
+FormatStyle: file

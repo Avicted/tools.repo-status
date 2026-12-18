@@ -3,4 +3,6 @@
 -Wall
 -Wextra
 -std=c11
+-pthread
 -D_POSIX_C_SOURCE=200809L
+-DRS_VERSION="dev"

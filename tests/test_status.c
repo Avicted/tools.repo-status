@@ -33,7 +33,8 @@ test_clean_branch(void **state)
 {
 	(void)state;
 	struct repo_status st;
-	assert_int_equal(parse("# branch.oid abc|# branch.head master|# branch.upstream origin/master|# branch.ab +0 -0|", &st), 0);
+	assert_int_equal(
+		parse("# branch.oid abc|# branch.head master|# branch.upstream origin/master|# branch.ab +0 -0|", &st), 0);
 	assert_string_equal(st.branch, "master");
 	assert_string_equal(st.upstream, "origin/master");
 	assert_true(st.has_upstream);
@@ -49,7 +50,8 @@ test_ahead_behind(void **state)
 {
 	(void)state;
 	struct repo_status st;
-	assert_int_equal(parse("# branch.oid abc|# branch.head rally|# branch.upstream origin/rally|# branch.ab +3 -12|", &st), 0);
+	assert_int_equal(
+		parse("# branch.oid abc|# branch.head rally|# branch.upstream origin/rally|# branch.ab +3 -12|", &st), 0);
 	assert_int_equal(st.ahead, 3);
 	assert_int_equal(st.behind, 12);
 }
@@ -102,14 +104,14 @@ test_file_counts(void **state)
 	(void)state;
 	struct repo_status st;
 	assert_int_equal(parse("# branch.oid abc|# branch.head master|"
-	                       "1 M. N... 100644 100644 100644 h h staged.c|"
-	                       "1 .M N... 100644 100644 100644 h h worktree.c|"
-	                       "1 MM N... 100644 100644 100644 h h both.c|"
-	                       "2 R. N... 100644 100644 100644 h h R100 new name.c|old name.c|"
-	                       "u UU N... 100644 100644 100644 100644 h h h conflict.c|"
-	                       "? a.txt|? b.txt|! build/|",
-	                       &st),
-	                   0);
+						   "1 M. N... 100644 100644 100644 h h staged.c|"
+						   "1 .M N... 100644 100644 100644 h h worktree.c|"
+						   "1 MM N... 100644 100644 100644 h h both.c|"
+						   "2 R. N... 100644 100644 100644 h h R100 new name.c|old name.c|"
+						   "u UU N... 100644 100644 100644 100644 h h h conflict.c|"
+						   "? a.txt|? b.txt|! build/|",
+						   &st),
+					 0);
 	assert_int_equal(st.staged, 3);
 	assert_int_equal(st.modified, 2);
 	assert_int_equal(st.untracked, 2);
@@ -163,6 +165,8 @@ test_long_name_truncated(void **state)
 int
 main(void)
 {
+	/* one test per line, whatever clang-format would pack */
+	/* clang-format off */
 	const struct CMUnitTest tests[] = {
 		cmocka_unit_test(test_clean_branch),
 		cmocka_unit_test(test_ahead_behind),
@@ -176,5 +180,6 @@ main(void)
 		cmocka_unit_test(test_malformed),
 		cmocka_unit_test(test_long_name_truncated),
 	};
+	/* clang-format on */
 	return cmocka_run_group_tests(tests, NULL, NULL);
 }

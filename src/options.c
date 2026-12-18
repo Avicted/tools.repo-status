@@ -9,26 +9,26 @@
 #include <string.h>
 
 #define MAX_DEPTH 8
-#define MAX_JOBS 64
+#define MAX_JOBS  64
 
 static void
 print_help(FILE *out)
 {
 	fputs("usage: repo-status [options] [DIR...]\n"
-	      "\n"
-	      "Lists git repos under each DIR (default: $REPO_STATUS_ROOT, else .) that\n"
-	      "need attention. Exits 1 if any do.\n"
-	      "\n"
-	      "      --all        also list repos that need no attention\n"
-	      "      --depth N    search N directory levels below DIR (default 1, max 8)\n"
-	      "      --fetch      run git fetch --all --prune on every repo with a remote first\n"
-	      "                   (30 s limit each; never prompts)\n"
-	      "  -j, --jobs N     examine N repos at once (default: one per CPU, max 64)\n"
-	      "      --color=WHEN auto, always or never (default auto; NO_COLOR is honored)\n"
-	      "      --porcelain  stable tab-separated output for scripts\n"
-	      "  -h, --help       show this help\n"
-	      "      --version    show the version\n",
-	      out);
+		  "\n"
+		  "Lists git repos under each DIR (default: $REPO_STATUS_ROOT, else .) that\n"
+		  "need attention. Exits 1 if any do.\n"
+		  "\n"
+		  "      --all        also list repos that need no attention\n"
+		  "      --depth N    search N directory levels below DIR (default 1, max 8)\n"
+		  "      --fetch      run git fetch --all --prune on every repo with a remote first\n"
+		  "                   (30 s limit each; never prompts)\n"
+		  "  -j, --jobs N     examine N repos at once (default: one per CPU, max 64)\n"
+		  "      --color=WHEN auto, always or never (default auto; NO_COLOR is honored)\n"
+		  "      --porcelain  stable tab-separated output for scripts\n"
+		  "  -h, --help       show this help\n"
+		  "      --version    show the version\n",
+		  out);
 }
 
 static bool
@@ -89,7 +89,8 @@ parse_args(int argc, const char *argv[], struct options *opts)
 		}
 		else if (strcmp(a, "--depth") == 0)
 		{
-			if (i + 1 >= argc || !parse_int(argv[++i], 1, MAX_DEPTH, &opts->depth))
+			const char *value = i + 1 < argc ? argv[++i] : "";
+			if (!parse_int(value, 1, MAX_DEPTH, &opts->depth))
 			{
 				fputs("repo-status: --depth needs a number from 1 to 8\n", stderr);
 				return OPTS_EXIT_USAGE;

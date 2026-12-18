@@ -57,8 +57,8 @@ walk(const char *dir, int levels, struct repo_list *list)
 		}
 		char child[4096];
 		struct stat sb;
-		if (snprintf(child, sizeof child, "%s/%s", dir, e->d_name) >= (int)sizeof child
-		    || lstat(child, &sb) != 0 || !S_ISDIR(sb.st_mode))
+		if (snprintf(child, sizeof child, "%s/%s", dir, e->d_name) >= (int)sizeof child || lstat(child, &sb) != 0 ||
+			!S_ISDIR(sb.st_mode))
 		{
 			continue;
 		}

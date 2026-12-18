@@ -42,10 +42,10 @@ setup(void **state)
 	snprintf(root, sizeof root, "/tmp/repo-status-scan-XXXXXX");
 	assert_non_null(mkdtemp(root));
 	mk("b");
-	mk("b/.git");        /* repo with a .git directory */
+	mk("b/.git"); /* repo with a .git directory */
 	mk("a");
-	touch("a/.git");     /* worktree: .git is a file */
-	mk("plain");         /* not a repo */
+	touch("a/.git"); /* worktree: .git is a file */
+	mk("plain");	 /* not a repo */
 	mk("plain/inner");
 	mk("plain/inner/.git");
 	mk(".hidden");
@@ -128,6 +128,8 @@ test_duplicates_removed(void **state)
 int
 main(void)
 {
+	/* one test per line, whatever clang-format would pack */
+	/* clang-format off */
 	const struct CMUnitTest tests[] = {
 		cmocka_unit_test(test_depth_one),
 		cmocka_unit_test(test_depth_two_finds_nested),
@@ -135,5 +137,6 @@ main(void)
 		cmocka_unit_test(test_unreadable_root),
 		cmocka_unit_test(test_duplicates_removed),
 	};
+	/* clang-format on */
 	return cmocka_run_group_tests(tests, setup, teardown);
 }

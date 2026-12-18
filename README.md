@@ -20,9 +20,11 @@ Clean, fully pushed repos are hidden; `--all` shows them too.
 ## Install
 
 ```sh
-make
+make build
 make install PREFIX=~/.local
 ```
+
+`make` on its own lists every target.
 
 It needs a C11 compiler, POSIX threads and `git`. The tests also need cmocka.
 
@@ -87,10 +89,27 @@ attention.
 
 ## Development
 
+`make` prints the menu of targets, by category. The ones you use:
+
 ```sh
 make test        # unit tests (cmocka) and black-box tests against throwaway repos
 make test-asan   # the same under AddressSanitizer and UBSan
+make format      # clang-format everything, at the version pinned in .pre-commit-config.yaml
+make analyze     # clang-tidy, with the bug-finding checks in .clang-tidy
+make lint        # every pre-commit hook on every file
+make check       # lint, tests, ASan tests and analysis: run this before pushing
+make hooks       # install the git hooks: the same hooks on commit, and the commit subject check
 ```
+
+Hooks run through [prek](https://github.com/j178/prek) (or `pre-commit`, which reads the same
+`.pre-commit-config.yaml`). They are all published, pinned hooks: hygiene checks, gitleaks,
+clang-format and shellcheck, plus the [Conventional Commits checker](https://github.com/Avicted/tools.conventional-commits)
+on the commit subject. That last one is a Docker image from ghcr.io, so it needs Docker and
+`docker login ghcr.io`, and a message file inside the repository (a worktree's lives outside, so
+commit from the main checkout).
+
+clangd needs no setup: `compile_flags.txt` holds the flags and `.clangd` and `.clang-tidy`
+configure the diagnostics, so the editor shows the same findings as `make analyze`.
 
 See [docs/DESIGN.md](docs/DESIGN.md).
 

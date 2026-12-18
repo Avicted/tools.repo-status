@@ -8,15 +8,15 @@
 #include <string.h>
 #include <unistd.h>
 
-#define COLS 5
+#define COLS	 5
 #define CELL_MAX 640
 
-#define C_RESET "\033[0m"
-#define C_BOLD "\033[1m"
-#define C_RED "\033[31m"
-#define C_GREEN "\033[32m"
+#define C_RESET	 "\033[0m"
+#define C_BOLD	 "\033[1m"
+#define C_RED	 "\033[31m"
+#define C_GREEN	 "\033[32m"
 #define C_YELLOW "\033[33m"
-#define C_CYAN "\033[36m"
+#define C_CYAN	 "\033[36m"
 
 bool
 report_use_color(enum color_mode mode)
@@ -63,6 +63,10 @@ append(char *dst, const char *src)
 {
 	size_t n = strlen(dst);
 	size_t m = strlen(src);
+	if (n + 1 >= CELL_MAX)
+	{
+		return; /* full */
+	}
 	if (n + m + 1 > CELL_MAX)
 	{
 		m = CELL_MAX - n - 1;
@@ -86,7 +90,7 @@ display_width(const char *s)
 	size_t w = 0;
 	for (; *s != '\0'; s++)
 	{
-		w += ((unsigned char)*s & 0xC0) != 0x80;
+		w += (((unsigned)(unsigned char)*s) & 0xC0u) != 0x80u;
 	}
 	return w;
 }
@@ -148,9 +152,9 @@ report_porcelain(FILE *out, const struct repo_info *r)
 	append_clean(branch, st->branch);
 	/* porcelain flag names are the table's, comma-joined; errors read as in the table */
 	add_flag_names(flags, r, ",");
-	fprintf(out, "%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\n", name, branch[0] != '\0' && !st->detached ? branch : "-",
-	        st->ahead, st->behind, st->staged, st->modified, st->untracked, st->conflicts, r->stash, r->unpushed,
-	        flags[0] != '\0' ? flags : "-");
+	fprintf(out, "%s\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%s\n", name,
+			branch[0] != '\0' && !st->detached ? branch : "-", st->ahead, st->behind, st->staged, st->modified,
+			st->untracked, st->conflicts, r->stash, r->unpushed, flags[0] != '\0' ? flags : "-");
 }
 
 struct row
@@ -159,7 +163,7 @@ struct row
 	const char *color[COLS];
 };
 
-#define SYNC_SLOTS 2
+#define SYNC_SLOTS	 2
 #define CHANGE_SLOTS 4
 
 /* Widths of the SYNC and CHANGES sub-columns: each marker keeps its own slot in
@@ -252,7 +256,7 @@ fill_row(struct row *row, const struct repo_info *r, const struct slots *slots)
 {
 	const struct repo_status *st = &r->st;
 	char *name = row->cell[0], *branch = row->cell[1], *sync = row->cell[2], *changes = row->cell[3],
-	     *notes = row->cell[4];
+		 *notes = row->cell[4];
 
 	append_clean(name, r->name);
 	row->color[0] = C_BOLD;

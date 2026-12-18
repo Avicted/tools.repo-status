@@ -28,8 +28,8 @@ count_lines(const char *data, size_t len)
 void
 collect_repo(const char *path, bool fetch, struct repo_info *info)
 {
-	static const char *const status_args[] = {"status", "--porcelain=v2", "--branch", "-z",
-	                                          "--untracked-files=normal", NULL};
+	static const char *const status_args[] = {"status", "--porcelain=v2",			"--branch",
+											  "-z",		"--untracked-files=normal", NULL};
 	static const char *const stash_args[] = {"stash", "list", NULL};
 	static const char *const refs_args[] = {
 		"for-each-ref", "--format=%(refname:short)%09%(upstream:short)%09%(upstream:track)", "refs/heads", NULL};

@@ -1,0 +1,6 @@
+# No compile database: the flags live in compile_flags.txt. clang-tidy's checks are read from
+# .clang-tidy, so the editor and `make analyze` agree.
+Diagnostics:
+  UnusedIncludes: None
+  ClangTidy:
+    FastCheckFilter: Strict

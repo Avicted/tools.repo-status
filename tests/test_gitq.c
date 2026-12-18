@@ -84,6 +84,8 @@ test_timeout_not_hit(void **state)
 int
 main(void)
 {
+	/* one test per line, whatever clang-format would pack */
+	/* clang-format off */
 	const struct CMUnitTest tests[] = {
 		cmocka_unit_test(test_captures_stdout),
 		cmocka_unit_test(test_reports_git_failure),
@@ -91,5 +93,6 @@ main(void)
 		cmocka_unit_test(test_timeout_kills_git_and_children),
 		cmocka_unit_test(test_timeout_not_hit),
 	};
+	/* clang-format on */
 	return cmocka_run_group_tests(tests, NULL, NULL);
 }

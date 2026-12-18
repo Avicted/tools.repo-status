@@ -1,0 +1,56 @@
+# Run by prek (a fast pre-commit drop-in that reads this file as is) or by pre-commit itself.
+# Every tool comes from a published hook repository, pinned, so nothing depends on what happens
+# to be installed on the machine and everyone runs the same versions.
+#
+#   make hooks                (prek install: the pre-commit and commit-msg hooks)
+#   make lint                 (every hook on every file)
+#   prek auto-update          (moves every rev to its latest release)
+#
+# clang-tidy has no pre-commit distribution that pins a version, so `make analyze` runs it
+# from the system package.
+default_install_hook_types: [pre-commit, commit-msg]
+# Hooks run at the pre-commit stage unless they say otherwise; only the commit-subject check
+# declares commit-msg.
+default_stages: [pre-commit]
+
+repos:
+  # General hygiene.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^LICENSE$
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+
+  # Secrets.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # C formatting, by the .clang-format in the repository root. The version is pinned because
+  # clang-format output changes between major releases.
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v23.1.5
+    hooks:
+      - id: clang-format
+        types_or: [c]
+
+  # Shell scripts (tests/*.sh).
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  # Commit subjects against Conventional Commits.
+  - repo: git@github.com:Avicted/tools.conventional-commits.git
+    rev: v1.1.0
+    hooks:
+      - id: conventional-commit

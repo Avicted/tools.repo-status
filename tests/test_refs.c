@@ -23,7 +23,7 @@ test_ahead_counts_behind_only_does_not(void **state)
 {
 	(void)state;
 	const char *data = "a\torigin/a\t[ahead 2]\nb\torigin/b\t[behind 3]\nc\torigin/c\t[ahead 1, behind 1]\n"
-	                   "d\torigin/d\t\ne\torigin/e\t[gone]\n";
+					   "d\torigin/d\t\ne\torigin/e\t[gone]\n";
 	assert_int_equal(refs_count_unpushed(data, NULL), 2);
 }
 
@@ -45,11 +45,14 @@ test_empty_and_malformed(void **state)
 int
 main(void)
 {
+	/* one test per line, whatever clang-format would pack */
+	/* clang-format off */
 	const struct CMUnitTest tests[] = {
 		cmocka_unit_test(test_no_upstream_counts),
 		cmocka_unit_test(test_ahead_counts_behind_only_does_not),
 		cmocka_unit_test(test_current_branch_excluded),
 		cmocka_unit_test(test_empty_and_malformed),
 	};
+	/* clang-format on */
 	return cmocka_run_group_tests(tests, NULL, NULL);
 }

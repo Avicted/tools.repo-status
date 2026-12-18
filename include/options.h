@@ -25,18 +25,20 @@ struct options
 {
 	const char **dirs; /* points into argv, or at the default root */
 	size_t ndirs;
-	int depth;      /* how many directory levels below each DIR to search */
+	int depth;		/* how many directory levels below each DIR to search */
 	bool porcelain; /* stable tab-separated output */
-	bool all;       /* also list repos that need no attention */
-	bool fetch;     /* git fetch every remote first */
-	int jobs;       /* repos examined at once; 0 = one per CPU */
+	bool all;		/* also list repos that need no attention */
+	bool fetch;		/* git fetch every remote first */
+	int jobs;		/* repos examined at once; 0 = one per CPU */
 	enum color_mode color;
 };
 
 /* Parses argv into opts (call options_free afterwards). Prints help or the
  * version itself and reports whether to continue. */
-enum parse_result parse_args(int argc, const char *argv[], struct options *opts);
+enum parse_result
+parse_args(int argc, const char *argv[], struct options *opts);
 
-void options_free(struct options *opts);
+void
+options_free(struct options *opts);
 
 #endif
