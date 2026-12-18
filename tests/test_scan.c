@@ -103,6 +103,21 @@ test_root_is_repo(void **state)
 }
 
 static void
+test_trailing_slash_is_the_same_directory(void **state)
+{
+	(void)state;
+	char with_slash[300];
+	snprintf(with_slash, sizeof with_slash, "%s//", root);
+	struct repo_list l = {0};
+	assert_int_equal(scan_repos(root, 1, &l), 0);
+	assert_int_equal(scan_repos(with_slash, 1, &l), 0);
+	repo_list_finish(&l);
+	assert_int_equal(l.count, 2); /* not 4: no "root//a" next to "root/a" */
+	assert_null(strstr(l.paths[0], "//"));
+	repo_list_free(&l);
+}
+
+static void
 test_unreadable_root(void **state)
 {
 	(void)state;
@@ -134,6 +149,7 @@ main(void)
 		cmocka_unit_test(test_depth_one),
 		cmocka_unit_test(test_depth_two_finds_nested),
 		cmocka_unit_test(test_root_is_repo),
+		cmocka_unit_test(test_trailing_slash_is_the_same_directory),
 		cmocka_unit_test(test_unreadable_root),
 		cmocka_unit_test(test_duplicates_removed),
 	};

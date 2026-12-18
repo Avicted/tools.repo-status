@@ -9,6 +9,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -22,14 +23,67 @@ extern char **environ;
  * Creating the pipe and spawning under one lock closes that window. */
 static pthread_mutex_t spawn_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* Every running git is in its own process group (so a timeout can kill ssh and hooks too), which
+ * means a Ctrl-C at the terminal does not reach it. The signal handler kills those groups itself. */
+#define MAX_LIVE 256
+static _Atomic pid_t live[MAX_LIVE];
+
+static int
+track_add(pid_t pid)
+{
+	for (int i = 0; i < MAX_LIVE; i++)
+	{
+		pid_t free_slot = 0;
+		if (atomic_compare_exchange_strong(&live[i], &free_slot, pid))
+		{
+			return i;
+		}
+	}
+	return -1; /* more than MAX_LIVE at once: untracked, so a signal would leave it running */
+}
+
+static void
+track_clear(int slot)
+{
+	if (slot >= 0)
+	{
+		atomic_store(&live[slot], 0);
+	}
+}
+
+static void
+on_signal(int sig)
+{
+	for (int i = 0; i < MAX_LIVE; i++)
+	{
+		pid_t pid = atomic_load(&live[i]);
+		if (pid > 0)
+		{
+			kill(-pid, SIGKILL);
+		}
+	}
+	signal(sig, SIG_DFL); /* then die as usual: raise() delivers it once this handler returns */
+	raise(sig);
+}
+
+static const int handled_signals[] = {SIGINT, SIGTERM, SIGHUP};
+
 void
-gitq_init(bool batch_ssh)
+gitq_init(void)
 {
 	setenv("GIT_TERMINAL_PROMPT", "0", 1);
 	setenv("GIT_OPTIONAL_LOCKS", "0", 1);
-	if (batch_ssh)
+
+	for (size_t i = 0; i < sizeof handled_signals / sizeof *handled_signals; i++)
 	{
-		setenv("GIT_SSH_COMMAND", "ssh -o BatchMode=yes", 0);
+		struct sigaction old, act = {0};
+		/* a signal the caller chose to ignore (nohup, a background job) stays ignored */
+		if (sigaction(handled_signals[i], NULL, &old) == 0 && old.sa_handler != SIG_IGN)
+		{
+			act.sa_handler = on_signal;
+			sigemptyset(&act.sa_mask);
+			sigaction(handled_signals[i], &act, NULL);
+		}
 	}
 }
 
@@ -108,7 +162,7 @@ read_all(int fd, int timeout_ms, char **out, size_t *out_len)
 }
 
 static int
-spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid)
+spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid, int *slot)
 {
 	size_t nargs = 0;
 	while (args[nargs] != NULL)
@@ -129,7 +183,15 @@ spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid)
 	int fds[2];
 	posix_spawn_file_actions_t fa;
 	posix_spawnattr_t attr;
+	sigset_t blocked, previous, none;
 
+	/* Between spawning and registering the group, a signal would miss this git. */
+	sigemptyset(&blocked);
+	for (size_t i = 0; i < sizeof handled_signals / sizeof *handled_signals; i++)
+	{
+		sigaddset(&blocked, handled_signals[i]);
+	}
+	pthread_sigmask(SIG_BLOCK, &blocked, &previous);
 	pthread_mutex_lock(&spawn_lock);
 	if (pipe(fds) == 0)
 	{
@@ -141,11 +203,14 @@ spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid)
 		posix_spawn_file_actions_addopen(&fa, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
 		posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
 		/* its own process group, so a timeout can kill ssh and hooks too */
-		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+		sigemptyset(&none); /* git starts with nothing blocked, not with our mask */
+		posix_spawnattr_setsigmask(&attr, &none);
+		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK);
 		posix_spawnattr_setpgroup(&attr, 0);
 		if (posix_spawnp(pid, "git", &fa, &attr, (char *const *)(void *)argv, environ) == 0)
 		{
 			*read_fd = fds[0];
+			*slot = track_add(*pid);
 			rc = 0;
 		}
 		else
@@ -157,6 +222,7 @@ spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid)
 		posix_spawnattr_destroy(&attr);
 	}
 	pthread_mutex_unlock(&spawn_lock);
+	pthread_sigmask(SIG_SETMASK, &previous, NULL);
 	free(argv);
 	return rc;
 }
@@ -164,9 +230,9 @@ spawn_git(const char *repo, const char *const *args, int *read_fd, pid_t *pid)
 int
 gitq_run_timeout(const char *repo, const char *const *args, int timeout_ms, char **out, size_t *out_len)
 {
-	int fd;
+	int fd, slot = -1;
 	pid_t pid;
-	if (spawn_git(repo, args, &fd, &pid) != 0)
+	if (spawn_git(repo, args, &fd, &pid, &slot) != 0)
 	{
 		return -1;
 	}
@@ -183,6 +249,7 @@ gitq_run_timeout(const char *repo, const char *const *args, int timeout_ms, char
 	{
 		if (errno != EINTR)
 		{
+			track_clear(slot);
 			if (rc == 0)
 			{
 				free(*out);
@@ -190,6 +257,7 @@ gitq_run_timeout(const char *repo, const char *const *args, int timeout_ms, char
 			return -1;
 		}
 	}
+	track_clear(slot);
 	if (rc != 0)
 	{
 		return -1;

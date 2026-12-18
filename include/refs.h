@@ -8,7 +8,7 @@
 
 /* Counts local branches, other than current, that have unpushed work: no
  * upstream, or ahead of it. data is the NUL-terminated output of
- * `git for-each-ref --format='%(refname:short)%09%(upstream:short)%09%(upstream:track)' refs/heads`.
+ * `git for-each-ref --format='%(refname:lstrip=2)%09%(upstream:short)%09%(upstream:track)' refs/heads`.
  * current may be NULL or empty (detached HEAD). */
 unsigned
 refs_count_unpushed(const char *data, const char *current);

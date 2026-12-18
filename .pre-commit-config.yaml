@@ -2,15 +2,13 @@
 # Every tool comes from a published hook repository, pinned, so nothing depends on what happens
 # to be installed on the machine and everyone runs the same versions.
 #
-#   make hooks                (prek install: the pre-commit and commit-msg hooks)
+#   make hooks                (prek install: the git pre-commit hook)
 #   make lint                 (every hook on every file)
 #   prek auto-update          (moves every rev to its latest release)
 #
 # clang-tidy has no pre-commit distribution that pins a version, so `make analyze` runs it
 # from the system package.
-default_install_hook_types: [pre-commit, commit-msg]
-# Hooks run at the pre-commit stage unless they say otherwise; only the commit-subject check
-# declares commit-msg.
+default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 
 repos:
@@ -48,9 +46,3 @@ repos:
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-
-  # Commit subjects against Conventional Commits.
-  - repo: git@github.com:Avicted/tools.conventional-commits.git
-    rev: v1.1.0
-    hooks:
-      - id: conventional-commit

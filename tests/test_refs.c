@@ -31,7 +31,7 @@ static void
 test_current_branch_excluded(void **state)
 {
 	(void)state;
-	assert_int_equal(refs_count_unpushed("rally\t\t\nrally-sound\t\t\n", "rally"), 1);
+	assert_int_equal(refs_count_unpushed("feature\t\t\nfeature-x\t\t\n", "feature"), 1);
 }
 
 static void

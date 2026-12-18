@@ -6,6 +6,7 @@
 #include "gitq.h"
 #include "refs.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,6 +26,43 @@ count_lines(const char *data, size_t len)
 	return n;
 }
 
+/* A fetch must never wait for a password or a host key answer. ssh is told so with BatchMode,
+ * added to whatever ssh command the repository is already set up to use (core.sshCommand), so a
+ * per-repo key keeps working. An ssh command chosen through the environment is left alone. */
+static bool
+fetch_remotes(const char *path)
+{
+	const char *args[8] = {"fetch", "--all", "--prune", "--quiet", NULL};
+	char opt[1100];
+	char *out = NULL;
+	size_t len = 0;
+
+	if (getenv("GIT_SSH_COMMAND") == NULL && getenv("GIT_SSH") == NULL)
+	{
+		static const char *const get_args[] = {"config", "--get", "core.sshCommand", NULL};
+		int rc = gitq_run(path, get_args, &out, &len);
+		while (rc == 0 && len > 0 && (out[len - 1] == '\n' || out[len - 1] == ' '))
+		{
+			out[--len] = '\0';
+		}
+		/* exit status 1 means the key is not set */
+		const char *base = rc == 0 && len > 0 ? out : "ssh";
+		if ((rc == 0 || rc == 1) && len < 1000 &&
+			snprintf(opt, sizeof opt, "core.sshCommand=%s -o BatchMode=yes", base) < (int)sizeof opt)
+		{
+			static const char *const batched[] = {"-c", NULL, "fetch", "--all", "--prune", "--quiet", NULL};
+			memcpy(args, batched, sizeof batched);
+			args[1] = opt;
+		}
+		free(out);
+		out = NULL;
+	}
+
+	bool ok = gitq_run_timeout(path, args, FETCH_TIMEOUT_MS, &out, &len) == 0;
+	free(out);
+	return ok;
+}
+
 void
 collect_repo(const char *path, bool fetch, struct repo_info *info)
 {
@@ -32,9 +70,8 @@ collect_repo(const char *path, bool fetch, struct repo_info *info)
 											  "-z",		"--untracked-files=normal", NULL};
 	static const char *const stash_args[] = {"stash", "list", NULL};
 	static const char *const refs_args[] = {
-		"for-each-ref", "--format=%(refname:short)%09%(upstream:short)%09%(upstream:track)", "refs/heads", NULL};
+		"for-each-ref", "--format=%(refname:lstrip=2)%09%(upstream:short)%09%(upstream:track)", "refs/heads", NULL};
 	static const char *const remote_args[] = {"remote", NULL};
-	static const char *const fetch_args[] = {"fetch", "--all", "--prune", "--quiet", NULL};
 
 	char *out = NULL;
 	size_t len = 0;
@@ -54,14 +91,7 @@ collect_repo(const char *path, bool fetch, struct repo_info *info)
 
 	if (fetch && info->has_remote)
 	{
-		if (gitq_run_timeout(path, fetch_args, FETCH_TIMEOUT_MS, &out, &len) == 0)
-		{
-			free(out);
-		}
-		else
-		{
-			info->fetch_failed = true;
-		}
+		info->fetch_failed = !fetch_remotes(path);
 	}
 
 	if (gitq_run(path, status_args, &out, &len) != 0)
@@ -117,5 +147,5 @@ repo_needs_attention(const struct repo_info *info)
 bool
 repo_no_upstream(const struct repo_info *info)
 {
-	return info->has_remote && !info->st.has_upstream && !info->st.no_commits && !info->st.detached;
+	return !info->error && info->has_remote && !info->st.has_upstream && !info->st.no_commits && !info->st.detached;
 }

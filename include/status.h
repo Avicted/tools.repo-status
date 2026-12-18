@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define STATUS_NAME_MAX 256
+#define STATUS_NAME_MAX 4096
 
 /* What `git status --porcelain=v2 --branch -z` says about one working tree. */
 struct repo_status

@@ -34,8 +34,25 @@ report_use_color(enum color_mode mode)
 	return isatty(STDOUT_FILENO) != 0;
 }
 
+/* Length (3) of a UTF-8 sequence that is invisible or reorders text: zero-width characters,
+ * bidirectional overrides and isolates, line and paragraph separators, the byte order mark.
+ * Otherwise 0. */
+static size_t
+invisible_len(const unsigned char *s)
+{
+	if (s[0] == 0xE2 && s[1] == 0x80)
+	{
+		return (s[2] >= 0x8B && s[2] <= 0x8F) || (s[2] >= 0xA8 && s[2] <= 0xAE) ? 3 : 0;
+	}
+	if (s[0] == 0xE2 && s[1] == 0x81)
+	{
+		return (s[2] >= 0xA0 && s[2] <= 0xA4) || (s[2] >= 0xA6 && s[2] <= 0xA9) ? 3 : 0;
+	}
+	return s[0] == 0xEF && s[1] == 0xBB && s[2] == 0xBF ? 3 : 0;
+}
+
 /* Appends src to dst (capacity CELL_MAX) with control characters, including
- * the C1 range as UTF-8, replaced by '?', so a hostile directory or branch
+ * the C1 range as UTF-8, and invisible or text-reordering characters replaced by '?', so a hostile directory or branch
  * name cannot drive the terminal or break the porcelain format. */
 static void
 append_clean(char *dst, const char *src)
@@ -45,10 +62,11 @@ append_clean(char *dst, const char *src)
 	{
 		unsigned char c = (unsigned char)*src;
 		bool c1 = c == 0xC2 && (unsigned char)src[1] >= 0x80 && (unsigned char)src[1] <= 0x9F;
-		if (c < 0x20 || c == 0x7F || c1)
+		size_t invisible = c >= 0xE2 ? invisible_len((const unsigned char *)src) : 0;
+		if (c < 0x20 || c == 0x7F || c1 || invisible > 0)
 		{
 			dst[n++] = '?';
-			src += c1 ? 1 : 0;
+			src += c1 ? 1 : (invisible > 0 ? invisible - 1 : 0);
 		}
 		else
 		{
@@ -107,7 +125,9 @@ sep(char *dst)
 static void
 add_flag_names(char *dst, const struct repo_info *r, const char *joiner)
 {
-	const struct repo_status *st = &r->st;
+	static const struct repo_status unknown;
+	/* git failed, so nothing else about the repo is known */
+	const struct repo_status *st = r->error ? &unknown : &r->st;
 	const char *names[5];
 	size_t k = 0;
 	if (r->error)

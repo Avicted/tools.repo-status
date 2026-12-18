@@ -51,7 +51,7 @@ test_ahead_behind(void **state)
 	(void)state;
 	struct repo_status st;
 	assert_int_equal(
-		parse("# branch.oid abc|# branch.head rally|# branch.upstream origin/rally|# branch.ab +3 -12|", &st), 0);
+		parse("# branch.oid abc|# branch.head feature|# branch.upstream origin/feature|# branch.ab +3 -12|", &st), 0);
 	assert_int_equal(st.ahead, 3);
 	assert_int_equal(st.behind, 12);
 }
@@ -72,8 +72,8 @@ test_no_upstream(void **state)
 {
 	(void)state;
 	struct repo_status st;
-	assert_int_equal(parse("# branch.oid abc|# branch.head rally-sound|", &st), 0);
-	assert_string_equal(st.branch, "rally-sound");
+	assert_int_equal(parse("# branch.oid abc|# branch.head feature-x|", &st), 0);
+	assert_string_equal(st.branch, "feature-x");
 	assert_false(st.has_upstream);
 	assert_false(st.upstream_gone);
 }
@@ -154,11 +154,11 @@ test_long_name_truncated(void **state)
 {
 	(void)state;
 	struct repo_status st;
-	char buf[600] = "# branch.head ";
+	char buf[STATUS_NAME_MAX + 100] = "# branch.head ";
 	size_t n = strlen(buf);
-	memset(buf + n, 'x', 400);
-	buf[n + 400] = '\0';
-	assert_int_equal(status_parse(buf, n + 401, &st), 0);
+	memset(buf + n, 'x', STATUS_NAME_MAX + 50);
+	buf[n + STATUS_NAME_MAX + 50] = '\0';
+	assert_int_equal(status_parse(buf, n + STATUS_NAME_MAX + 51, &st), 0);
 	assert_int_equal(strlen(st.branch), STATUS_NAME_MAX - 1);
 }
 

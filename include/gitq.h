@@ -9,12 +9,11 @@
 
 #define GITQ_MAX_OUT ((size_t)64 * 1024 * 1024)
 
-/* Call once, before any thread runs git: git must never prompt or take
- * optional locks. With batch_ssh, ssh is also told never to ask questions
- * (unless GIT_SSH_COMMAND is already set), so a fetch cannot hang on a
- * passphrase or host key prompt. */
+/* Call once, before any thread runs git: git must never prompt or take optional locks, and
+ * SIGINT, SIGTERM and SIGHUP kill every running git (and what it started) before this process
+ * dies. A signal that is being ignored stays ignored. */
 void
-gitq_init(bool batch_ssh);
+gitq_init(void);
 
 /* Runs `git -C repo args...` without a shell and captures stdout in a
  * malloc'd, NUL-terminated buffer. The caller owns the buffer, and only when

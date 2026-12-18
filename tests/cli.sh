@@ -166,6 +166,76 @@ check fetch-failed-flag "$("$bin" --fetch --porcelain --all "$tmp/ffbad" 2>/dev/
 "$bin" --fetch --porcelain "$tmp/ffbad" >/dev/null 2>&1
 check fetch-failed-not-attention $? 0
 
+# --- --fetch keeps the ssh setup it finds -----------------------------------
+# A fake ssh records its arguments and fails, so no network is involved.
+mkdir "$tmp/bin"
+cat >"$tmp/bin/ssh" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FAKE_SSH_LOG"
+exit 255
+EOF
+chmod +x "$tmp/bin/ssh"
+sshrepo() { # <name>: a clone whose remote is reached over (fake) ssh
+	g clone "$tmp/ff/remote.git" "$tmp/$1" && git -C "$tmp/$1" remote set-url origin ssh://git@fake.invalid/x.git
+}
+noenv() { env -u GIT_SSH_COMMAND -u GIT_SSH "$@"; }
+
+sshrepo ssh-cfg
+git -C "$tmp/ssh-cfg" config core.sshCommand "$tmp/bin/ssh -i cfgmarker"
+noenv FAKE_SSH_LOG="$tmp/cfg.log" "$bin" --fetch --porcelain "$tmp/ssh-cfg" >/dev/null 2>&1
+grep -q -- '-i cfgmarker' "$tmp/cfg.log" 2>/dev/null || { echo "FAIL ssh-config-kept"; fail=1; }
+grep -q 'BatchMode=yes' "$tmp/cfg.log" 2>/dev/null || { echo "FAIL ssh-config-batchmode"; fail=1; }
+
+sshrepo ssh-default
+noenv PATH="$tmp/bin:$PATH" FAKE_SSH_LOG="$tmp/def.log" "$bin" --fetch --porcelain "$tmp/ssh-default" >/dev/null 2>&1
+grep -q 'BatchMode=yes' "$tmp/def.log" 2>/dev/null || { echo "FAIL ssh-default-batchmode"; fail=1; }
+
+sshrepo ssh-env
+noenv GIT_SSH_COMMAND="$tmp/bin/ssh -i envmarker" FAKE_SSH_LOG="$tmp/env.log" "$bin" --fetch --porcelain "$tmp/ssh-env" >/dev/null 2>&1
+grep -q -- '-i envmarker' "$tmp/env.log" 2>/dev/null || { echo "FAIL ssh-env-used"; fail=1; }
+grep -q 'BatchMode' "$tmp/env.log" 2>/dev/null && { echo "FAIL ssh-env-left-alone"; fail=1; }
+
+# --- a signal takes the running gits down with it ---------------------------
+if command -v pgrep >/dev/null 2>&1; then
+	printf '#!/bin/sh\nexec sleep 3137\n' >"$tmp/slow-ssh"
+	chmod +x "$tmp/slow-ssh"
+	sshrepo ssh-slow
+	git -C "$tmp/ssh-slow" config core.sshCommand "$tmp/slow-ssh"
+	# env, not the noenv function: $! must be the pid of repo-status itself
+	env -u GIT_SSH_COMMAND -u GIT_SSH "$bin" --fetch --porcelain "$tmp/ssh-slow" >/dev/null 2>&1 &
+	pid=$!
+	n=0
+	while ! pgrep -f 'sleep 3137' >/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+	pgrep -f 'sleep 3137' >/dev/null || { echo "FAIL signal-setup: fetch never started"; fail=1; }
+	kill -TERM "$pid"
+	wait "$pid"
+	check signal-exit $? 143
+	sleep 0.3
+	if pgrep -f 'sleep 3137' >/dev/null; then
+		echo "FAIL signal-orphans: git or ssh still running"
+		pkill -f 'sleep 3137'
+		fail=1
+	fi
+fi
+
+# --- error rows, names, paths ------------------------------------------------
+g clone "$tmp/ff/remote.git" "$tmp/broken"
+echo garbage >"$tmp/broken/.git/index"
+check error-row-flags "$("$bin" --porcelain --all "$tmp/broken" 2>/dev/null | cut -f11)" error
+
+g clone "$tmp/ff/remote.git" "$tmp/clash"
+(cd "$tmp/clash" && g checkout -b clash && g tag clash)
+check tag-name-clash "$("$bin" --porcelain --all "$tmp/clash" 2>/dev/null | cut -f10)" 0
+
+check dot-repo-name "$(cd "$tmp/fx/dirty" && "$bin" --porcelain --all 2>/dev/null | cut -f1)" dirty
+check trailing-slash "$("$bin" --porcelain --all "$tmp/fx" "$tmp/fx/" 2>/dev/null | cut -f1 | sort | uniq -d | wc -l | tr -d ' ')" 0
+
+mkdir "$tmp/bidi"
+bidi=$(printf 'a\342\200\256b\342\200\213c')
+g init "$tmp/bidi/$bidi"
+echo u >"$tmp/bidi/$bidi/u"
+check bidi-sanitized "$("$bin" --porcelain "$tmp/bidi" 2>/dev/null | cut -f1)" "a?b?c"
+
 cd / || exit 1
 
 [ "$fail" -eq 0 ] && echo "cli: OK"

@@ -23,7 +23,7 @@ print_help(FILE *out)
 		  "      --depth N    search N directory levels below DIR (default 1, max 8)\n"
 		  "      --fetch      run git fetch --all --prune on every repo with a remote first\n"
 		  "                   (30 s limit each; never prompts)\n"
-		  "  -j, --jobs N     examine N repos at once (default: one per CPU, max 64)\n"
+		  "  -j, --jobs N     examine N repos at once (default: one per CPU, up to 32; max 64)\n"
 		  "      --color=WHEN auto, always or never (default auto; NO_COLOR is honored)\n"
 		  "      --porcelain  stable tab-separated output for scripts\n"
 		  "  -h, --help       show this help\n"

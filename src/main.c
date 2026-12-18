@@ -39,7 +39,7 @@ main(int argc, const char *argv[])
 	}
 	repo_list_finish(&list);
 
-	gitq_init(opts.fetch);
+	gitq_init();
 	struct repo_info *infos = calloc(list.count > 0 ? list.count : 1, sizeof *infos);
 	const struct repo_info **shown = calloc(list.count > 0 ? list.count : 1, sizeof *shown);
 	if (infos == NULL || shown == NULL)

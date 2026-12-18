@@ -4,5 +4,5 @@
 -Wextra
 -std=c11
 -pthread
--D_POSIX_C_SOURCE=200809L
+-D_XOPEN_SOURCE=700
 -DRS_VERSION="dev"

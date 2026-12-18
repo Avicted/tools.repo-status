@@ -12,7 +12,7 @@ cc-option = $(shell $(CC) $(1) -Werror -x c -c /dev/null -o /dev/null 2>/dev/nul
 # probe and then fail every real build that adds -Werror.
 ld-option = $(shell printf 'int main(void){return 0;}' | $(CC) $(1) -Werror -x c - -o /dev/null 2>/dev/null && echo $(1))
 
-BASE_CFLAGS   := -pthread -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude -DRS_VERSION='"$(VERSION)"'
+BASE_CFLAGS   := -pthread -std=c11 -D_XOPEN_SOURCE=700 -Iinclude -DRS_VERSION='"$(VERSION)"'
 WARN_CFLAGS   := -Wall -Wextra -Wshadow -Wvla -Wstrict-prototypes -Wpointer-arith -Wwrite-strings \
                  -Wconversion -Wsign-conversion -Wformat -Wformat-security -Wcast-qual \
                  -Wmissing-prototypes -Wundef
@@ -28,7 +28,9 @@ CFLAGS       ?= -O2
 EXTRA_CFLAGS ?=
 ALL_CFLAGS    = $(BASE_CFLAGS) $(WARN_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS) $(EXTRA_CFLAGS)
 
-# Sanitizers replace hardening: FORTIFY conflicts with ASan.
+# Sanitizers replace hardening: FORTIFY conflicts with ASan. Leaks and any undefined behavior
+# fail the run (UBSan reports and carries on unless told to halt).
+ASAN_ENV   := ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 ASAN_FLAGS := $(BASE_CFLAGS) $(WARN_CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1 $(EXTRA_CFLAGS)
 
 # cmocka is a test-time dependency only; it is never linked into the binary.
@@ -113,7 +115,7 @@ test-asan: $(ASAN_TESTS) $(ASAN_BIN)
 ## format@Quality: clang-format every C source and header in place, at the pinned version
 .PHONY: format
 format:
-	prek run clang-format --all-files
+	prek run clang-format --all-files || prek run clang-format --all-files
 
 ## analyze@Quality: clang-tidy over src/ and include/ (bug-finding checks, see .clang-tidy)
 .PHONY: analyze
@@ -129,7 +131,7 @@ lint:
 .PHONY: check
 check: lint test test-asan analyze
 
-## hooks@Hooks: install the git hooks (pre-commit and commit-msg) with prek
+## hooks@Hooks: install the git pre-commit hook with prek
 .PHONY: hooks
 hooks:
 	prek install

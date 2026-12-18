@@ -45,7 +45,7 @@ walk(const char *dir, int levels, struct repo_list *list)
 	DIR *d = opendir(dir);
 	if (d == NULL)
 	{
-		return -1;
+		return 1; /* unreadable */
 	}
 	int rc = 0;
 	struct dirent *e;
@@ -68,7 +68,8 @@ walk(const char *dir, int levels, struct repo_list *list)
 		}
 		else if (levels > 1)
 		{
-			walk(child, levels - 1, list); /* an unreadable subdirectory is skipped */
+			/* an unreadable subdirectory is skipped; running out of memory is not */
+			rc = walk(child, levels - 1, list) < 0 ? -1 : 0;
 		}
 	}
 	closedir(d);
@@ -78,11 +79,27 @@ walk(const char *dir, int levels, struct repo_list *list)
 int
 scan_repos(const char *root, int depth, struct repo_list *list)
 {
-	if (is_repo(root))
+	char norm[4096];
+	size_t n = strlen(root);
+	if (n >= sizeof norm)
 	{
-		return list_add(list, root);
+		return -1;
 	}
-	return walk(root, depth, list);
+	memcpy(norm, root, n + 1);
+	while (n > 1 && norm[n - 1] == '/')
+	{
+		norm[--n] = '\0'; /* "dir/" and "dir" are the same directory */
+	}
+
+	if (is_repo(norm))
+	{
+		/* a repo named directly gets its real name, not "." or "dir/.." */
+		char *real = realpath(norm, NULL);
+		int rc = list_add(list, real != NULL ? real : norm);
+		free(real);
+		return rc;
+	}
+	return walk(norm, depth, list) == 0 ? 0 : -1;
 }
 
 static int
