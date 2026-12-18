@@ -18,7 +18,7 @@ struct pool
 {
 	const char *const *paths;
 	struct repo_info *infos;
-	size_t n;
+	size_t count;
 	size_t next;
 	bool fetch;
 	pthread_mutex_t lock;
@@ -27,7 +27,7 @@ struct pool
 static void *
 worker(void *arg)
 {
-	struct pool *p = arg;
+	struct pool *pool = arg;
 	va_arena_t *arena = arena_new(WORKER_RESERVE);
 	if (arena == NULL)
 	{
@@ -35,14 +35,14 @@ worker(void *arg)
 	}
 	for (;;)
 	{
-		pthread_mutex_lock(&p->lock);
-		size_t i = p->next < p->n ? p->next++ : p->n;
-		pthread_mutex_unlock(&p->lock);
-		if (i >= p->n)
+		pthread_mutex_lock(&pool->lock);
+		size_t i = pool->next < pool->count ? pool->next++ : pool->count;
+		pthread_mutex_unlock(&pool->lock);
+		if (i >= pool->count)
 		{
 			break;
 		}
-		collect_repo(p->paths[i], p->fetch, &p->infos[i], arena);
+		collect_repo(pool->paths[i], pool->fetch, &pool->infos[i], arena);
 		va_arena_reset(arena); /* nothing in infos[i] points into it */
 	}
 	va_arena_destroy(&arena);
@@ -50,9 +50,9 @@ worker(void *arg)
 }
 
 void
-collect_all(va_arena_t *arena, const char *const *paths, size_t n, bool fetch, int jobs, struct repo_info *infos)
+collect_all(va_arena_t *arena, const char *const *paths, size_t count, bool fetch, int jobs, struct repo_info *infos)
 {
-	if (n == 0)
+	if (count == 0)
 	{
 		return;
 	}
@@ -61,30 +61,30 @@ collect_all(va_arena_t *arena, const char *const *paths, size_t n, bool fetch, i
 		long cpus = sysconf(_SC_NPROCESSORS_ONLN);
 		jobs = cpus < 1 ? 1 : cpus > DEFAULT_MAX_JOBS ? DEFAULT_MAX_JOBS : (int)cpus;
 	}
-	if ((size_t)jobs > n)
+	if ((size_t)jobs > count)
 	{
-		jobs = (int)n;
+		jobs = (int)count;
 	}
 
-	struct pool p = {.paths = paths, .infos = infos, .n = n, .fetch = fetch};
-	pthread_mutex_init(&p.lock, NULL);
+	struct pool pool = {.paths = paths, .infos = infos, .count = count, .fetch = fetch};
+	pthread_mutex_init(&pool.lock, NULL);
 
 	pthread_t *threads = VA_ARENA_PUSH_ARRAY(arena, pthread_t, (size_t)jobs);
 	int started = 0;
 	/* the calling thread works too, so a failed pthread_create costs speed, not results */
-	while (threads != NULL && started < jobs - 1 && pthread_create(&threads[started], NULL, worker, &p) == 0)
+	while (threads != NULL && started < jobs - 1 && pthread_create(&threads[started], NULL, worker, &pool) == 0)
 	{
 		started++;
 	}
-	worker(&p);
+	worker(&pool);
 	for (int i = 0; i < started; i++)
 	{
 		pthread_join(threads[i], NULL);
 	}
 	/* only reached when no thread could get an arena: report those repos as errors */
-	for (; p.next < n; p.next++)
+	for (; pool.next < count; pool.next++)
 	{
-		collect_repo(paths[p.next], fetch, &infos[p.next], NULL);
+		collect_repo(paths[pool.next], fetch, &infos[pool.next], NULL);
 	}
-	pthread_mutex_destroy(&p.lock);
+	pthread_mutex_destroy(&pool.lock);
 }

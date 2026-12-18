@@ -37,13 +37,13 @@ test_captures_stdout(void **state)
 {
 	(void)state;
 	const char *const args[] = {"--version", NULL};
-	char *out = NULL;
-	size_t len = 0;
-	assert_int_equal(gitq_run(arena, ".", args, &out, &len), 0);
-	assert_non_null(out);
-	assert_true(len > 0);
-	assert_int_equal(strncmp(out, "git version", 11), 0);
-	assert_int_equal(out[len], '\0');
+	char *output = NULL;
+	size_t output_len = 0;
+	assert_int_equal(gitq_run(arena, ".", args, &output, &output_len), 0);
+	assert_non_null(output);
+	assert_true(output_len > 0);
+	assert_int_equal(strncmp(output, "git version", 11), 0);
+	assert_int_equal(output[output_len], '\0');
 	assert_true(va_arena_used_size(arena) > 0); /* it lives in the arena */
 }
 
@@ -52,11 +52,11 @@ test_reports_git_failure(void **state)
 {
 	(void)state;
 	const char *const args[] = {"status", NULL};
-	char *out = NULL;
-	size_t len = 0;
-	int rc = gitq_run(arena, "/nonexistent/repo-status-test", args, &out, &len);
-	assert_true(rc > 0);
-	assert_null(out); /* nothing to free on failure */
+	char *output = NULL;
+	size_t output_len = 0;
+	int exit_status = gitq_run(arena, "/nonexistent/repo-status-test", args, &output, &output_len);
+	assert_true(exit_status > 0);
+	assert_null(output); /* nothing to free on failure */
 }
 
 static void
@@ -64,10 +64,10 @@ test_empty_output(void **state)
 {
 	(void)state;
 	const char *const args[] = {"stash", "list", NULL};
-	char *out = NULL;
-	size_t len = 0;
+	char *output = NULL;
+	size_t output_len = 0;
 	/* outside any repo this fails; inside one it may be empty. Either way no crash. */
-	(void)gitq_run(arena, "/", args, &out, &len);
+	(void)gitq_run(arena, "/", args, &output, &output_len);
 }
 
 static void
@@ -75,13 +75,13 @@ test_timeout_kills_git_and_children(void **state)
 {
 	(void)state;
 	const char *const args[] = {"-c", "alias.slow=!sleep 5", "slow", NULL};
-	char *out = NULL;
-	size_t len = 0;
-	struct timespec a, b;
-	clock_gettime(CLOCK_MONOTONIC, &a);
-	assert_int_equal(gitq_run_timeout(arena, ".", args, 200, &out, &len), -1);
-	clock_gettime(CLOCK_MONOTONIC, &b);
-	assert_true(b.tv_sec - a.tv_sec < 3);
+	char *output = NULL;
+	size_t output_len = 0;
+	struct timespec started, finished;
+	clock_gettime(CLOCK_MONOTONIC, &started);
+	assert_int_equal(gitq_run_timeout(arena, ".", args, 200, &output, &output_len), -1);
+	clock_gettime(CLOCK_MONOTONIC, &finished);
+	assert_true(finished.tv_sec - started.tv_sec < 3);
 }
 
 static void
@@ -90,12 +90,12 @@ test_output_grows_past_the_first_buffer(void **state)
 	(void)state;
 	/* more than the 4096-byte first buffer: forces the in-place growth */
 	const char *const args[] = {"-c", "alias.big=!yes 0123456789 | head -c 100000", "big", NULL};
-	char *out = NULL;
-	size_t len = 0;
-	assert_int_equal(gitq_run(arena, ".", args, &out, &len), 0);
-	assert_int_equal(len, 100000);
-	assert_int_equal(strlen(out), 100000);
-	assert_int_equal(strncmp(out, "0123456789\n0123456789", 21), 0);
+	char *output = NULL;
+	size_t output_len = 0;
+	assert_int_equal(gitq_run(arena, ".", args, &output, &output_len), 0);
+	assert_int_equal(output_len, 100000);
+	assert_int_equal(strlen(output), 100000);
+	assert_int_equal(strncmp(output, "0123456789\n0123456789", 21), 0);
 }
 
 static void
@@ -104,11 +104,11 @@ test_full_arena_is_a_failure_not_a_crash(void **state)
 	(void)state;
 	va_arena_t *tiny = va_arena_create(256);
 	const char *const args[] = {"--version", NULL};
-	char *out = (char *)1;
-	size_t len = 0;
+	char *output = (char *)1;
+	size_t output_len = 0;
 	assert_non_null(tiny);
-	assert_int_equal(gitq_run(tiny, ".", args, &out, &len), -1);
-	assert_null(out);
+	assert_int_equal(gitq_run(tiny, ".", args, &output, &output_len), -1);
+	assert_null(output);
 	va_arena_destroy(&tiny);
 }
 
@@ -117,10 +117,10 @@ test_timeout_not_hit(void **state)
 {
 	(void)state;
 	const char *const args[] = {"--version", NULL};
-	char *out = NULL;
-	size_t len = 0;
-	assert_int_equal(gitq_run_timeout(arena, ".", args, 5000, &out, &len), 0);
-	assert_int_equal(strncmp(out, "git version", 11), 0);
+	char *output = NULL;
+	size_t output_len = 0;
+	assert_int_equal(gitq_run_timeout(arena, ".", args, 5000, &output, &output_len), 0);
+	assert_int_equal(strncmp(output, "git version", 11), 0);
 }
 
 int

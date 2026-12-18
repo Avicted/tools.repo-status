@@ -9,7 +9,7 @@ unsigned
 refs_count_unpushed(const char *data, const char *current)
 {
 	unsigned count = 0;
-	size_t cur_len = current != NULL ? strlen(current) : 0;
+	size_t current_len = current != NULL ? strlen(current) : 0;
 
 	while (*data != '\0')
 	{
@@ -22,18 +22,18 @@ refs_count_unpushed(const char *data, const char *current)
 		{
 			continue; /* not three fields */
 		}
-		if (cur_len > 0 && name_len == cur_len && strncmp(line, current, cur_len) == 0)
+		if (current_len > 0 && name_len == current_len && strncmp(line, current, current_len) == 0)
 		{
 			continue;
 		}
 		const char *upstream = line + name_len + 1;
-		size_t up_len = strcspn(upstream, "\t\n");
-		if (up_len == 0)
+		size_t upstream_len = strcspn(upstream, "\t\n");
+		if (upstream_len == 0)
 		{
 			count++;
 			continue;
 		}
-		const char *track = upstream + up_len;
+		const char *track = upstream + upstream_len;
 		size_t track_len = (size_t)(line + line_len - track);
 		for (size_t i = 0; i + 5 <= track_len; i++)
 		{

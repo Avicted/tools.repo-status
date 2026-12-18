@@ -18,112 +18,112 @@ copy_name(char *dst, const char *src, size_t len)
 }
 
 static int
-parse_header(const char *line, size_t len, struct repo_status *st)
+parse_header(const char *line, size_t line_len, struct repo_status *status)
 {
-	const char *p = line + 2; /* past "# " */
-	size_t n = len - 2;
+	const char *text = line + 2; /* past "# " */
+	size_t text_len = line_len - 2;
 
-	if (n > 12 && strncmp(p, "branch.head ", 12) == 0)
+	if (text_len > 12 && strncmp(text, "branch.head ", 12) == 0)
 	{
-		if (strcmp(p + 12, "(detached)") == 0)
+		if (strcmp(text + 12, "(detached)") == 0)
 		{
-			st->detached = true;
+			status->detached = true;
 		}
 		else
 		{
-			copy_name(st->branch, p + 12, n - 12);
+			copy_name(status->branch, text + 12, text_len - 12);
 		}
 	}
-	else if (n > 11 && strncmp(p, "branch.oid ", 11) == 0)
+	else if (text_len > 11 && strncmp(text, "branch.oid ", 11) == 0)
 	{
-		st->no_commits = strcmp(p + 11, "(initial)") == 0;
+		status->no_commits = strcmp(text + 11, "(initial)") == 0;
 	}
-	else if (n > 16 && strncmp(p, "branch.upstream ", 16) == 0)
+	else if (text_len > 16 && strncmp(text, "branch.upstream ", 16) == 0)
 	{
-		st->has_upstream = true;
-		copy_name(st->upstream, p + 16, n - 16);
+		status->has_upstream = true;
+		copy_name(status->upstream, text + 16, text_len - 16);
 	}
-	else if (n > 10 && strncmp(p, "branch.ab ", 10) == 0)
+	else if (text_len > 10 && strncmp(text, "branch.ab ", 10) == 0)
 	{
-		char *end;
-		if (p[10] != '+')
+		char *number_end;
+		if (text[10] != '+')
 		{
 			return -1;
 		}
-		unsigned long a = strtoul(p + 11, &end, 10);
-		if (end == p + 11 || end[0] != ' ' || end[1] != '-')
+		unsigned long ahead = strtoul(text + 11, &number_end, 10);
+		if (number_end == text + 11 || number_end[0] != ' ' || number_end[1] != '-')
 		{
 			return -1;
 		}
-		unsigned long b = strtoul(end + 2, &end, 10);
-		if (*end != '\0')
+		unsigned long behind = strtoul(number_end + 2, &number_end, 10);
+		if (*number_end != '\0')
 		{
 			return -1;
 		}
-		st->ahead = (unsigned)a;
-		st->behind = (unsigned)b;
+		status->ahead = (unsigned)ahead;
+		status->behind = (unsigned)behind;
 	}
 	return 0;
 }
 
 int
-status_parse(const char *data, size_t len, struct repo_status *st)
+status_parse(const char *data, size_t data_len, struct repo_status *status)
 {
 	size_t pos = 0;
 	bool saw_ab = false;
 
-	memset(st, 0, sizeof *st);
-	while (pos < len)
+	memset(status, 0, sizeof *status);
+	while (pos < data_len)
 	{
 		const char *line = data + pos;
-		size_t n = strnlen(line, len - pos);
-		if (pos + n >= len)
+		size_t line_len = strnlen(line, data_len - pos);
+		if (pos + line_len >= data_len)
 		{
 			return -1; /* no terminating NUL */
 		}
-		pos += n + 1;
+		pos += line_len + 1;
 
-		if (n >= 2 && line[0] == '#' && line[1] == ' ')
+		if (line_len >= 2 && line[0] == '#' && line[1] == ' ')
 		{
 			if (strncmp(line + 2, "branch.ab ", 10) == 0)
 			{
 				saw_ab = true;
 			}
-			if (parse_header(line, n, st) != 0)
+			if (parse_header(line, line_len, status) != 0)
 			{
 				return -1;
 			}
 		}
-		else if (n >= 4 && (line[0] == '1' || line[0] == '2') && line[1] == ' ')
+		else if (line_len >= 4 && (line[0] == '1' || line[0] == '2') && line[1] == ' ')
 		{
 			if (line[2] != '.')
 			{
-				st->staged++;
+				status->staged++;
 			}
 			if (line[3] != '.')
 			{
-				st->modified++;
+				status->modified++;
 			}
 			if (line[0] == '2')
 			{
 				/* a rename's original path is its own NUL-terminated field */
-				size_t m = strnlen(data + pos, len - pos);
-				if (pos + m >= len)
+				size_t original_path_len = strnlen(data + pos, data_len - pos);
+				if (pos + original_path_len >= data_len)
 				{
 					return -1;
 				}
-				pos += m + 1;
+				pos += original_path_len + 1;
 			}
 		}
-		else if (n >= 2 && line[0] == 'u' && line[1] == ' ')
+		else if (line_len >= 2 && line[0] == 'u' && line[1] == ' ')
 		{
-			st->conflicts++;
+			status->conflicts++;
 		}
-		else if (n >= 2 && line[0] == '?' && line[1] == ' ')
+		else if (line_len >= 2 && line[0] == '?' && line[1] == ' ')
 		{
-			st->untracked++;
+			status->untracked++;
 		}
-		else if (n >= 2 && line[0] == '!' && line[1] == ' ')
+		else if (line_len >= 2 && line[0] == '!' && line[1] == ' ')
 		{
 			/* ignored file */
 		}
@@ -132,6 +132,6 @@ status_parse(const char *data, size_t len, struct repo_status *st)
 			return -1;
 		}
 	}
-	st->upstream_gone = st->has_upstream && !saw_ab;
+	status->upstream_gone = status->has_upstream && !saw_ab;
 	return 0;
 }

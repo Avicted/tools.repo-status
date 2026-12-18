@@ -13,7 +13,7 @@ struct repo_info
 {
 	const char *path;
 	const char *name; /* last path component, points into path */
-	struct repo_status st;
+	struct repo_status status;
 	bool error;		   /* git failed; the other fields are not meaningful */
 	bool has_remote;   /* at least one remote configured */
 	bool fetch_failed; /* --fetch failed or timed out; sync counts may be stale */

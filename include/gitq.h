@@ -24,14 +24,14 @@ gitq_init(void);
  *
  * timeout_ms > 0 kills git and anything it started once that much time has
  * passed. Returns git's exit status, or -1 if git could not run, was killed,
- * timed out, printed more than GITQ_MAX_OUT bytes, or the arena is full.
- * *out is NULL unless the return value is 0. */
+ * timed output, printed more than GITQ_MAX_OUT bytes, or the arena is full.
+ * *output is NULL unless the return value is 0. */
 int
-gitq_run_timeout(va_arena_t *arena, const char *repo, const char *const *args, int timeout_ms, char **out,
-				 size_t *out_len);
+gitq_run_timeout(va_arena_t *arena, const char *repo, const char *const *args, int timeout_ms, char **output,
+				 size_t *output_len);
 
 /* gitq_run_timeout without a timeout. */
 int
-gitq_run(va_arena_t *arena, const char *repo, const char *const *args, char **out, size_t *out_len);
+gitq_run(va_arena_t *arena, const char *repo, const char *const *args, char **output, size_t *output_len);
 
 #endif

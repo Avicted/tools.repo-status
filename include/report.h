@@ -20,12 +20,12 @@ report_use_color(enum color_mode mode);
  * branch is "-" when detached or unknown; flags is a comma list of detached,
  * no-upstream, gone, fetch-failed, error, or "-". */
 void
-report_porcelain(FILE *out, const struct repo_info *info);
+report_porcelain(FILE *stream, const struct repo_info *info);
 
 /* Aligned table of the given repos, then nothing else. Scratch memory comes from arena and is
  * given back before returning. Names that come from
  * the file system or from git have control characters replaced by '?'. */
 void
-report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool color, va_arena_t *arena);
+report_table(FILE *stream, const struct repo_info *const *rows, size_t row_count, bool color, va_arena_t *arena);
 
 #endif

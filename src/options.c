@@ -12,7 +12,7 @@
 #define MAX_JOBS  64
 
 static void
-print_help(FILE *out)
+print_help(FILE *stream)
 {
 	fputs("usage: repo-status [options] [DIR...]\n"
 		  "\n"
@@ -28,20 +28,20 @@ print_help(FILE *out)
 		  "      --porcelain  stable tab-separated output for scripts\n"
 		  "  -h, --help       show this help\n"
 		  "      --version    show the version\n",
-		  out);
+		  stream);
 }
 
 static bool
-parse_int(const char *s, int min, int max, int *out)
+parse_int(const char *text, int min, int max, int *result)
 {
-	char *end;
+	char *after_number;
 	errno = 0;
-	long v = strtol(s, &end, 10);
-	if (errno != 0 || end == s || *end != '\0' || v < min || v > max)
+	long number = strtol(text, &after_number, 10);
+	if (errno != 0 || after_number == text || *after_number != '\0' || number < min || number > max)
 	{
 		return false;
 	}
-	*out = (int)v;
+	*result = (int)number;
 	return true;
 }
 
@@ -60,34 +60,34 @@ parse_args(int argc, const char *argv[], struct options *opts, va_arena_t *arena
 	bool dirs_only = false;
 	for (int i = 1; i < argc; i++)
 	{
-		const char *a = argv[i];
-		if (dirs_only || a[0] != '-' || a[1] == '\0')
+		const char *arg = argv[i];
+		if (dirs_only || arg[0] != '-' || arg[1] == '\0')
 		{
-			opts->dirs[opts->ndirs++] = a;
+			opts->dirs[opts->ndirs++] = arg;
 		}
-		else if (strcmp(a, "--") == 0)
+		else if (strcmp(arg, "--") == 0)
 		{
 			dirs_only = true;
 		}
-		else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0)
+		else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0)
 		{
 			print_help(stdout);
 			return OPTS_EXIT_OK;
 		}
-		else if (strcmp(a, "--version") == 0)
+		else if (strcmp(arg, "--version") == 0)
 		{
 			printf("repo-status %s\n", RS_VERSION);
 			return OPTS_EXIT_OK;
 		}
-		else if (strcmp(a, "--all") == 0)
+		else if (strcmp(arg, "--all") == 0)
 		{
 			opts->all = true;
 		}
-		else if (strcmp(a, "--porcelain") == 0)
+		else if (strcmp(arg, "--porcelain") == 0)
 		{
 			opts->porcelain = true;
 		}
-		else if (strcmp(a, "--depth") == 0)
+		else if (strcmp(arg, "--depth") == 0)
 		{
 			const char *value = i + 1 < argc ? argv[++i] : "";
 			if (!parse_int(value, 1, MAX_DEPTH, &opts->depth))
@@ -96,30 +96,30 @@ parse_args(int argc, const char *argv[], struct options *opts, va_arena_t *arena
 				return OPTS_EXIT_USAGE;
 			}
 		}
-		else if (strcmp(a, "--fetch") == 0)
+		else if (strcmp(arg, "--fetch") == 0)
 		{
 			opts->fetch = true;
 		}
-		else if (strcmp(a, "-j") == 0 || strcmp(a, "--jobs") == 0 || strncmp(a, "-j", 2) == 0)
+		else if (strcmp(arg, "-j") == 0 || strcmp(arg, "--jobs") == 0 || strncmp(arg, "-j", 2) == 0)
 		{
-			const char *value = a[1] == 'j' && a[2] != '\0' ? a + 2 : (i + 1 < argc ? argv[++i] : "");
+			const char *value = arg[1] == 'j' && arg[2] != '\0' ? arg + 2 : (i + 1 < argc ? argv[++i] : "");
 			if (!parse_int(value, 1, MAX_JOBS, &opts->jobs))
 			{
 				fputs("repo-status: --jobs needs a number from 1 to 64\n", stderr);
 				return OPTS_EXIT_USAGE;
 			}
 		}
-		else if (strncmp(a, "--color=", 8) == 0)
+		else if (strncmp(arg, "--color=", 8) == 0)
 		{
-			if (strcmp(a + 8, "auto") == 0)
+			if (strcmp(arg + 8, "auto") == 0)
 			{
 				opts->color = COLOR_AUTO;
 			}
-			else if (strcmp(a + 8, "always") == 0)
+			else if (strcmp(arg + 8, "always") == 0)
 			{
 				opts->color = COLOR_ALWAYS;
 			}
-			else if (strcmp(a + 8, "never") == 0)
+			else if (strcmp(arg + 8, "never") == 0)
 			{
 				opts->color = COLOR_NEVER;
 			}
@@ -131,7 +131,7 @@ parse_args(int argc, const char *argv[], struct options *opts, va_arena_t *arena
 		}
 		else
 		{
-			fprintf(stderr, "repo-status: unknown argument '%s'\n", a);
+			fprintf(stderr, "repo-status: unknown argument '%s'\n", arg);
 			print_help(stderr);
 			return OPTS_EXIT_USAGE;
 		}
