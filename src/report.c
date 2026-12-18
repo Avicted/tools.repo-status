@@ -159,8 +159,96 @@ struct row
 	const char *color[COLS];
 };
 
+#define SYNC_SLOTS 2
+#define CHANGE_SLOTS 4
+
+/* Widths of the SYNC and CHANGES sub-columns: each marker keeps its own slot in
+ * every row, so "?1" sits under "?4" instead of under whatever came before it. */
+struct slots
+{
+	size_t sync[SYNC_SLOTS];
+	size_t change[CHANGE_SLOTS];
+};
+
+static const char *const sync_marks[SYNC_SLOTS] = {"\xE2\x86\x91", "\xE2\x86\x93"}; /* up, down arrow */
+static const char *const change_marks[CHANGE_SLOTS] = {"+", "~", "?", "!"};
+
+static size_t
+digits(unsigned v)
+{
+	size_t d = 1;
+	for (; v >= 10; v /= 10)
+	{
+		d++;
+	}
+	return d;
+}
+
 static void
-fill_row(struct row *row, const struct repo_info *r)
+sync_values(const struct repo_info *r, unsigned v[SYNC_SLOTS])
+{
+	v[0] = r->st.ahead;
+	v[1] = r->st.behind;
+}
+
+static void
+change_values(const struct repo_info *r, unsigned v[CHANGE_SLOTS])
+{
+	v[0] = r->st.staged;
+	v[1] = r->st.modified;
+	v[2] = r->st.untracked;
+	v[3] = r->st.conflicts;
+}
+
+static void
+widen(size_t *width, const unsigned *v, size_t n)
+{
+	for (size_t k = 0; k < n; k++)
+	{
+		if (v[k] > 0 && 1 + digits(v[k]) > width[k])
+		{
+			width[k] = 1 + digits(v[k]); /* marker plus digits; a marker is one column */
+		}
+	}
+}
+
+/* Writes the slots that any row uses, a space apart, each padded to its width.
+ * Trailing padding is dropped; the column is as wide as its fullest row anyway. */
+static void
+append_slots(char *dst, const unsigned *v, const char *const *marks, const size_t *width, size_t n)
+{
+	bool first = true;
+	for (size_t k = 0; k < n; k++)
+	{
+		if (width[k] == 0)
+		{
+			continue;
+		}
+		if (!first)
+		{
+			append(dst, " ");
+		}
+		first = false;
+		size_t used = 0;
+		if (v[k] > 0)
+		{
+			append_num(dst, marks[k], v[k]);
+			used = 1 + digits(v[k]);
+		}
+		for (; used < width[k]; used++)
+		{
+			append(dst, " ");
+		}
+	}
+	size_t len = strlen(dst);
+	while (len > 0 && dst[len - 1] == ' ')
+	{
+		dst[--len] = '\0';
+	}
+}
+
+static void
+fill_row(struct row *row, const struct repo_info *r, const struct slots *slots)
 {
 	const struct repo_status *st = &r->st;
 	char *name = row->cell[0], *branch = row->cell[1], *sync = row->cell[2], *changes = row->cell[3],
@@ -183,35 +271,13 @@ fill_row(struct row *row, const struct repo_info *r)
 	{
 		append_clean(branch, st->branch);
 	}
-	if (st->ahead > 0)
-	{
-		append_num(sync, "\xE2\x86\x91", st->ahead);
-	}
-	if (st->behind > 0)
-	{
-		sep(sync);
-		append_num(sync, "\xE2\x86\x93", st->behind);
-	}
+	unsigned sv[SYNC_SLOTS];
+	sync_values(r, sv);
+	append_slots(sync, sv, sync_marks, slots->sync, SYNC_SLOTS);
 	row->color[2] = st->behind > 0 ? C_YELLOW : C_GREEN;
-	if (st->staged > 0)
-	{
-		append_num(changes, "+", st->staged);
-	}
-	if (st->modified > 0)
-	{
-		sep(changes);
-		append_num(changes, "~", st->modified);
-	}
-	if (st->untracked > 0)
-	{
-		sep(changes);
-		append_num(changes, "?", st->untracked);
-	}
-	if (st->conflicts > 0)
-	{
-		sep(changes);
-		append_num(changes, "!", st->conflicts);
-	}
+	unsigned cv[CHANGE_SLOTS];
+	change_values(r, cv);
+	append_slots(changes, cv, change_marks, slots->change, CHANGE_SLOTS);
 	row->color[3] = st->conflicts > 0 ? C_RED : C_YELLOW;
 	if (r->stash > 0)
 	{
@@ -264,9 +330,21 @@ report_table(FILE *out, const struct repo_info *const *rows, size_t n, bool colo
 	{
 		width[c] = strlen(heads[c]);
 	}
+	struct slots slots = {{0}, {0}};
 	for (size_t i = 0; i < n; i++)
 	{
-		fill_row(&table[i], rows[i]);
+		unsigned sv[SYNC_SLOTS], cv[CHANGE_SLOTS];
+		sync_values(rows[i], sv);
+		change_values(rows[i], cv);
+		if (!rows[i]->error)
+		{
+			widen(slots.sync, sv, SYNC_SLOTS);
+			widen(slots.change, cv, CHANGE_SLOTS);
+		}
+	}
+	for (size_t i = 0; i < n; i++)
+	{
+		fill_row(&table[i], rows[i], &slots);
 		for (size_t c = 0; c < COLS; c++)
 		{
 			size_t w = display_width(table[i].cell[c]);

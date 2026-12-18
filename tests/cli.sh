@@ -110,6 +110,19 @@ printf '%s\n' "$table" | grep -q '^clean ' && { echo "FAIL table-shows-clean"; f
 printf '%s\n' "$table" | grep -q '^12 repos scanned, 8 need attention$' || { echo "FAIL table-summary: $(printf '%s\n' "$table" | tail -1)"; fail=1; }
 check summary-clean "$("$bin" --color=never "$tmp/tidy" 2>/dev/null)" "1 repos scanned, all clean"
 
+# each marker keeps its own column: "?1" (untracked) sits under no other marker
+# than "?", however many other markers other rows use
+mkdir "$tmp/align"
+g init "$tmp/align/both"
+(cd "$tmp/align/both" && echo a >a && g add a && g commit -m a && echo b >>a && echo c >c)
+g init "$tmp/align/onlyuntracked"
+echo u >"$tmp/align/onlyuntracked/u"
+aligned=$("$bin" --color=never "$tmp/align" 2>/dev/null | awk '
+	/^both /           { b = index($0, "?1") }
+	/^onlyuntracked /  { u = index($0, "?1") }
+	END { print (b != 0 && b == u) ? "yes" : "no " b " " u }')
+check marker-columns "$aligned" yes
+
 esc=$(printf '\033')
 "$bin" --color=always "$tmp/fx" 2>/dev/null | grep -q "$esc\[" || { echo "FAIL color-always"; fail=1; }
 "$bin" --color=never "$tmp/fx" 2>/dev/null | grep -q "$esc" && { echo "FAIL color-never"; fail=1; }
