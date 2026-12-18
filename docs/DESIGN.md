@@ -36,7 +36,14 @@ the run continues.
   inherit the write end, and this thread would not see end-of-file until that
   git exited.
 - **A process group per git.** A timeout kills `-pid`, so ssh and hooks that git
-  started die with it.
+  started die with it. The price is that a Ctrl-C at the terminal no longer reaches them, so
+  `gitq_init` installs handlers for SIGINT, SIGTERM and SIGHUP that kill every live group (a
+  fixed table of atomics, safe to read in a handler) and then re-raise the signal. Signals are
+  blocked from spawn until the group is registered, and git starts with an empty signal mask.
+- **ssh keeps its configuration.** `GIT_SSH_COMMAND` beats `core.sshCommand`, so exporting one would
+  silently discard a per-repo `ssh -i key`. `--fetch` instead reads `core.sshCommand` and passes the
+  same command plus `-o BatchMode=yes` through `git -c`. A command the user put in the environment is
+  never touched.
 - **`GIT_OPTIONAL_LOCKS=0`.** `git status` normally refreshes the index, which
   would make a read-only tool write to every repo and fight with a running
   editor or build.
@@ -53,5 +60,6 @@ the run continues.
 
 ## Not done
 
+- Display width of wide characters (CJK, emoji): columns are counted by code point.
 - Tags that exist locally but on no remote. It needs `ls-remote` (network) or a
   guess from cached refs, and neither was worth the complexity for v1.

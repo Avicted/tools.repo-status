@@ -6,4 +6,7 @@
   as `--porcelain` records.
 - Examines repos in parallel (`-j`), 177 repos in under a second.
 - `--fetch` updates remote-tracking refs first, with a timeout and no prompts.
+- `--fetch` keeps the repository's ssh command (`core.sshCommand`) and only adds
+  `-o BatchMode=yes`; Ctrl-C and SIGTERM stop every running git and ssh.
+- Names are shown with control, zero-width and bidirectional characters replaced by `?`.
 - `--depth`, `--all`, `--color`, `REPO_STATUS_ROOT`; exit status 0, 1 or 2.
